@@ -255,6 +255,20 @@ assert.match(indexHtml, /id="session-editor-day"[^>]*maxlength="2"/);
 assert.match(indexHtml, /<span aria-hidden="true"[^>]*>\/<\/span>/, 'The attendance date separator must be present before entering digits.');
 assert.match(indexHtml, /id="session-editor-month"[^>]*maxlength="2"/);
 assert.match(indexHtml, /id="session-editor-date" type="hidden"/);
+const studentDatePages = [
+  ['index.html', indexHtml],
+  ...['profiles.html', 'assignments.html', 'attendance.html', 'daily-summary.html',
+    'inactive-students.html', 'teachers.html', 'levels.html', 'teacher-attendance.html',
+    'change-password.html'].map(fileName => [fileName, fs.readFileSync(fileName, 'utf8')])
+];
+for (const [fileName, html] of studentDatePages) {
+  for (const id of ['add_dob', 'add_regDate', 'edit_dob', 'edit_regDate']) {
+    assert.match(html, new RegExp(`id="${id}-day"`), `${fileName} must use a separated day field for ${id}.`);
+    assert.match(html, new RegExp(`id="${id}-month"`), `${fileName} must use a separated month field for ${id}.`);
+    assert.match(html, new RegExp(`id="${id}-year"`), `${fileName} must use a separated year field for ${id}.`);
+    assert.match(html, new RegExp(`id="${id}" type="hidden"`), `${fileName} must keep the canonical ${id} value.`);
+  }
+}
 
 const dateSetterSource = appJs.match(/function setStudentDateInputValue\(id, value\) \{[\s\S]*?\n    \}/);
 const segmentedDateSetupSource = appJs.match(/function setupStudentDateInput\(id\) \{[\s\S]*?\n    \}/);
@@ -297,21 +311,22 @@ dateInputs.get('date-month').listeners.input();
 dateInputs.get('date-year').value = '2026';
 dateInputs.get('date-year').listeners.input();
 assert.strictEqual(dateInputs.get('date').value, '31/12/2026');
-for (const id of ['add_dob', 'add_regDate', 'edit_dob', 'edit_regDate']) {
-  assert.match(indexHtml, new RegExp(`id="${id}-day"`));
-  assert.match(indexHtml, new RegExp(`id="${id}-month"`));
-  assert.match(indexHtml, new RegExp(`id="${id}-year"`));
-}
-
 const trackerHtml = fs.readFileSync('executive-tracker.html', 'utf8');
 const trackerDateHelpersSource = trackerHtml.match(/const localDate = value => \{[\s\S]*?const requestTypeLabel = type =>/);
 assert(trackerDateHelpersSource, 'Tracker date and time formatters must be present.');
 const trackerDateHelpers = new Function(
-  `${trackerDateHelpersSource[0].slice(0, trackerDateHelpersSource[0].lastIndexOf('const requestTypeLabel'))}return { dateLabel, dateTimeLabel, scheduleDateLabel, timeLabel };`
+  `${trackerDateHelpersSource[0].slice(0, trackerDateHelpersSource[0].lastIndexOf('const requestTypeLabel'))}return { dateInputToIso, dateLabel, dateTimeLabel, formatSlashDateInput, scheduleDateLabel, timeLabel };`
 )();
 assert.strictEqual(trackerDateHelpers.scheduleDateLabel('2026-11-16'), '16/11');
 assert.strictEqual(trackerDateHelpers.dateLabel('16.11.2026'), '16/11/2026');
 assert.strictEqual(trackerDateHelpers.dateTimeLabel(new Date(2026, 10, 16, 17, 5)), '16/11/2026 17:05');
+assert.strictEqual(trackerDateHelpers.formatSlashDateInput('16112026'), '16/11/2026');
+assert.strictEqual(trackerDateHelpers.formatSlashDateInput('16'), '16/');
+assert.strictEqual(trackerDateHelpers.dateInputToIso('16/11/2026'), '2026-11-16');
+assert.strictEqual(trackerDateHelpers.dateInputToIso('31/02/2026'), '');
+for (const id of ['task-start', 'task-deadline', 'schedule-date']) {
+  assert.match(trackerHtml, new RegExp(`id="${id}" type="text"[^>]*placeholder="dd/mm/yyyy"`));
+}
 assert.strictEqual(
   trackerDateHelpers.timeLabel('Sat Dec 30 1899 17:00:00 GMT+0706 (Giờ Đông Dương)'),
   '17:00',

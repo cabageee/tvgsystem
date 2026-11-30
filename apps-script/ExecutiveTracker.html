@@ -792,8 +792,8 @@
         <span><input id="task-repeat-weekly" type="checkbox"> Lặp lại hàng tuần</span>
         <span class="muted">Mỗi tuần, nhiệm vụ được giao lại ở trạng thái “Mới giao” và thời hạn được lùi thêm 7 ngày. Nhiệm vụ không lặp nhưng chưa hoàn thành vẫn được giữ để theo dõi.</span>
       </label>
-      <div class="field"><label for="task-start">Ngày bắt đầu</label><input id="task-start" type="date" required></div>
-      <div class="field"><label for="task-deadline">Thời hạn</label><input id="task-deadline" type="date" required></div>
+      <div class="field"><label for="task-start">Ngày bắt đầu</label><input id="task-start" type="text" inputmode="numeric" maxlength="10" pattern="\d{2}/\d{2}/\d{4}" placeholder="dd/mm/yyyy" autocomplete="off" required></div>
+      <div class="field"><label for="task-deadline">Thời hạn</label><input id="task-deadline" type="text" inputmode="numeric" maxlength="10" pattern="\d{2}/\d{2}/\d{4}" placeholder="dd/mm/yyyy" autocomplete="off" required></div>
       <div class="field"><label for="task-time">Giờ hết hạn</label><input id="task-time" type="time" required></div>
       <div class="field full"><label for="task-output">Kết quả cần đạt</label><textarea id="task-output" maxlength="2000" placeholder="Mô tả kết quả tối thiểu cần đạt được..."></textarea></div>
       <div class="field full"><label for="task-note">Chi tiết / ghi chú</label><textarea id="task-note" maxlength="2000"></textarea></div>
@@ -827,7 +827,7 @@
     <div class="dialog-head"><h2>Đăng ký nghỉ / tăng ca</h2><button type="button" data-close="schedule-dialog" aria-label="Đóng">&times;</button></div>
     <form id="schedule-form" class="dialog-form">
       <div class="field"><label for="schedule-type">Loại đăng ký</label><select id="schedule-type"><option value="LEAVE">Xin nghỉ</option><option value="OVERTIME">Đăng ký tăng ca</option></select></div>
-      <div class="field"><label for="schedule-date">Ngày</label><input id="schedule-date" type="date" required></div>
+      <div class="field"><label for="schedule-date">Ngày</label><input id="schedule-date" type="text" inputmode="numeric" maxlength="10" pattern="\d{2}/\d{2}/\d{4}" placeholder="dd/mm/yyyy" autocomplete="off" required></div>
       <div class="field"><label for="schedule-start">Giờ bắt đầu</label><input id="schedule-start" type="time" required></div>
       <div class="field"><label for="schedule-end">Giờ kết thúc</label><input id="schedule-end" type="time" required></div>
       <div class="field full"><label for="schedule-reason">Lý do / nội dung</label><textarea id="schedule-reason" required maxlength="1000"></textarea></div>
@@ -920,6 +920,23 @@
           : null;
       };
       const dateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const formatSlashDateInput = value => {
+        const digits = String(value || '').replace(/\D/g, '').slice(0, 8);
+        if (digits.length < 2) return digits;
+        const day = digits.slice(0, 2);
+        if (digits.length < 4) return `${day}/${digits.slice(2)}`;
+        return `${day}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+      };
+      const dateInputToIso = value => {
+        const date = localDate(value);
+        return date ? dateInputValue(date) : '';
+      };
+      const setupSlashDateInput = id => {
+        const input = $(id);
+        if (input) input.addEventListener('input', () => {
+          input.value = formatSlashDateInput(input.value);
+        });
+      };
       const monthLabel = value => {
         const month = String(value || '');
         return /^\d{4}-\d{2}$/.test(month)
@@ -1844,8 +1861,8 @@
         $('task-error').hidden = true;
         $('task-dialog-title').textContent = 'Tạo nhiệm vụ';
         $('task-save').textContent = 'Tạo nhiệm vụ';
-        $('task-start').value = dateInputValue(new Date());
-        $('task-deadline').value = dateInputValue(new Date());
+        $('task-start').value = dateLabel(new Date());
+        $('task-deadline').value = dateLabel(new Date());
         $('task-time').value = '17:00';
         const role = actorRole();
         const assignField = $('assignee-field');
@@ -1875,8 +1892,8 @@
         $('task-form').reset();
         $('task-error').hidden = true;
         $('task-title').value = task.title || '';
-        $('task-start').value = dateInputValue(localDate(task.startDate || task.deadline) || new Date());
-        $('task-deadline').value = dateInputValue(localDate(task.deadline) || new Date());
+        $('task-start').value = dateLabel(localDate(task.startDate || task.deadline) || new Date());
+        $('task-deadline').value = dateLabel(localDate(task.deadline) || new Date());
         $('task-time').value = timeLabel(task.deadlineTime) || '17:00';
         $('task-output').value = task.output || '';
         $('task-note').value = task.note || '';
@@ -1963,7 +1980,7 @@
 
       function openScheduleDialog() {
         $('schedule-form').reset();
-        $('schedule-date').value = dateInputValue(new Date());
+        $('schedule-date').value = dateLabel(new Date());
         $('schedule-dialog').showModal();
       }
 
@@ -1971,8 +1988,13 @@
         event.preventDefault();
         $('task-error').hidden = true;
         const isEditing = Boolean(editingTaskId);
-        const startDate = $('task-start').value;
-        const deadline = $('task-deadline').value;
+        const startDate = dateInputToIso($('task-start').value);
+        const deadline = dateInputToIso($('task-deadline').value);
+        if (!startDate || !deadline) {
+          $('task-error').textContent = 'Ngày bắt đầu và thời hạn phải theo định dạng dd/mm/yyyy.';
+          $('task-error').hidden = false;
+          return;
+        }
         if (deadline < startDate) {
           $('task-error').textContent = 'Thời hạn phải bằng hoặc sau ngày bắt đầu.';
           $('task-error').hidden = false;
@@ -2215,9 +2237,15 @@
           $('schedule-error').hidden = false;
           return;
         }
+        const scheduleDate = dateInputToIso($('schedule-date').value);
+        if (!scheduleDate) {
+          $('schedule-error').textContent = 'Ngày đăng ký phải theo định dạng dd/mm/yyyy.';
+          $('schedule-error').hidden = false;
+          return;
+        }
         const request = {
           type: $('schedule-type').value,
-          date: $('schedule-date').value,
+          date: scheduleDate,
           startTime: $('schedule-start').value,
           endTime: $('schedule-end').value,
           reason: $('schedule-reason').value.trim()
@@ -2407,6 +2435,7 @@
         if (button) showTeamPenaltyTaskDetail(button.dataset.teamPenaltyDetail);
       });
       $('archive-month-filter').addEventListener('change', render);
+      ['task-start', 'task-deadline', 'schedule-date'].forEach(setupSlashDateInput);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && token) scheduleTrackerRefresh(0);
       });
