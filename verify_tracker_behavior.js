@@ -242,6 +242,14 @@ assert.strictEqual(formatDateInputValue('1203'), '12/03/', 'The month separator 
 assert.strictEqual(formatDateInputValue('12032026'), '12/03/2026');
 assert.strictEqual(formatDateInputValue('1203', false), '12/03');
 
+const displayDateSource = appJs.match(/function formatDisplayDate\(value\) \{[\s\S]*?\n    \}/);
+assert(displayDateSource, 'Date display formatter must be present in app.js.');
+const formatDisplayDate = new Function(`${displayDateSource[0]}\nreturn formatDisplayDate;`)();
+assert.strictEqual(formatDisplayDate('2026-03-14'), '14/03/2026');
+assert.strictEqual(formatDisplayDate('14.3.2026'), '14/03/2026');
+assert.strictEqual(formatDisplayDate('14-03-2026'), '14/03/2026');
+assert.strictEqual(formatDisplayDate(new Date(2026, 2, 14)), '14/03/2026');
+
 const indexHtml = fs.readFileSync('index.html', 'utf8');
 assert.match(indexHtml, /id="session-editor-day"[^>]*maxlength="2"/);
 assert.match(indexHtml, /<span aria-hidden="true"[^>]*>\/<\/span>/, 'The attendance date separator must be present before entering digits.');
@@ -299,9 +307,11 @@ const trackerHtml = fs.readFileSync('executive-tracker.html', 'utf8');
 const trackerDateHelpersSource = trackerHtml.match(/const localDate = value => \{[\s\S]*?const requestTypeLabel = type =>/);
 assert(trackerDateHelpersSource, 'Tracker date and time formatters must be present.');
 const trackerDateHelpers = new Function(
-  `${trackerDateHelpersSource[0].slice(0, trackerDateHelpersSource[0].lastIndexOf('const requestTypeLabel'))}return { scheduleDateLabel, timeLabel };`
+  `${trackerDateHelpersSource[0].slice(0, trackerDateHelpersSource[0].lastIndexOf('const requestTypeLabel'))}return { dateLabel, dateTimeLabel, scheduleDateLabel, timeLabel };`
 )();
 assert.strictEqual(trackerDateHelpers.scheduleDateLabel('2026-11-16'), '16/11');
+assert.strictEqual(trackerDateHelpers.dateLabel('16.11.2026'), '16/11/2026');
+assert.strictEqual(trackerDateHelpers.dateTimeLabel(new Date(2026, 10, 16, 17, 5)), '16/11/2026 17:05');
 assert.strictEqual(
   trackerDateHelpers.timeLabel('Sat Dec 30 1899 17:00:00 GMT+0706 (Giờ Đông Dương)'),
   '17:00',
@@ -462,6 +472,59 @@ assert.throws(
   'Teachers must not renew students assigned to another teacher.'
 );
 context.trackerTeacherCanAccessStudent_ = originalTeacherAccessCheck;
+
+const originalApiAddRequireSheet = context.requireSheet_;
+const originalApiAddTrackerActor = context.trackerActor_;
+assert.strictEqual(context.canAddStudent_({ role: 'director' }), true);
+assert.strictEqual(context.canAddStudent_({ role: 'teacher' }), true);
+assert.strictEqual(context.canAddStudent_({ role: 'manager' }), true);
+assert.strictEqual(context.canAddStudent_({ role: 'viewer' }), false);
+assert.strictEqual(context.canAddStudent_(null), false);
+let createdStudentRow;
+let createdAttendanceRow;
+const apiAddStudentSheet = {
+  getLastRow: () => 2,
+  getDataRange: () => ({ getValues: () => [['ID'], ['HV001']] }),
+  getRange: () => ({ getValues: () => [['HV001']] }),
+  appendRow(row) { createdStudentRow = row; }
+};
+const apiAddAttendanceSheet = {
+  getDataRange: () => ({ getValues: () => [['ID']] }),
+  appendRow(row) { createdAttendanceRow = row; }
+};
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? apiAddStudentSheet
+  : apiAddAttendanceSheet;
+context.trackerActor_ = token => {
+  if (token === 'valid-token') return { name: 'An', role: 'teacher' };
+  if (token === 'manager-token') return { name: 'Manager', role: 'manager' };
+  if (token === 'director-token') return { name: 'Giám Đốc', role: 'director' };
+  throw new Error('Phiên đăng nhập Tracker đã hết hạn.');
+};
+const addedStudentApiResult = context.handleApiAction({
+  action: 'addStudent',
+  token: 'valid-token',
+  student: { id: 'HV002', name: 'Học viên kiểm tra', assistants: ['Người khác'] }
+});
+assert.strictEqual(addedStudentApiResult.status, 'success', 'Teachers must be allowed to add students through the API.');
+assert.strictEqual(createdStudentRow[12], 'An', 'A teacher-created student must be assigned to that teacher, ignoring client-supplied assistants.');
+assert.strictEqual(createdAttendanceRow[0], 'HV002', 'Adding a student through the API must create its attendance row.');
+const addedManagerStudent = context.handleApiAction({
+  action: 'addStudent',
+  token: 'manager-token',
+  student: { id: 'HV003', name: 'Học viên của Manager', assistants: ['Người khác'] }
+});
+assert.strictEqual(addedManagerStudent.status, 'success', 'Managers must be allowed to add students.');
+assert.strictEqual(createdStudentRow[12], 'Manager', 'A manager-created student must be assigned to that manager.');
+const addedDirectorStudent = context.handleApiAction({
+  action: 'addStudent',
+  token: 'director-token',
+  student: { id: 'HV004', name: 'Học viên của Giám đốc', assistants: ['An', 'Manager'] }
+});
+assert.strictEqual(addedDirectorStudent.status, 'success', 'Directors must be allowed to add students.');
+assert.strictEqual(createdStudentRow[12], 'An, Manager', 'Directors must retain their selected assistant assignments.');
+context.requireSheet_ = originalApiAddRequireSheet;
+context.trackerActor_ = originalApiAddTrackerActor;
 
 function makeSheet(rows) {
   return {

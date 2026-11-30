@@ -898,12 +898,26 @@
           return new Date(value.getFullYear(), value.getMonth(), value.getDate());
         }
         const raw = String(value || '').trim();
-        const parts = raw.slice(0, 10).split('-').map(Number);
-        if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
-          return new Date(parts[0], parts[1] - 1, parts[2]);
+        let match = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\s])/);
+        let year;
+        let month;
+        let day;
+        if (match) {
+          [, year, month, day] = match.map(Number);
+        } else {
+          match = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:$|[T\s])/);
+          if (!match) {
+            const parsed = new Date(raw);
+            return Number.isFinite(parsed.getTime())
+              ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
+              : null;
+          }
+          [, day, month, year] = match.map(Number);
         }
-        const parsed = new Date(raw);
-        return Number.isFinite(parsed.getTime()) ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()) : null;
+        const date = new Date(year, month - 1, day);
+        return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+          ? date
+          : null;
       };
       const dateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       const monthLabel = value => {
@@ -914,7 +928,9 @@
       };
       const dateLabel = value => {
         const date = localDate(value);
-        return date ? date.toLocaleDateString('vi-VN') : '—';
+        return date
+          ? `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+          : '—';
       };
       const scheduleDateLabel = value => {
         const date = localDate(value);
@@ -924,8 +940,8 @@
       };
       const dateTimeLabel = value => {
         const date = value instanceof Date ? value : new Date(String(value || ''));
-        return Number.isFinite(date.getTime())
-          ? date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+        return Number.isFinite(date.getTime()) && localDate(date)
+          ? `${dateLabel(date)} ${timeLabel(date)}`
           : '—';
       };
       const timeLabel = value => {

@@ -872,7 +872,7 @@
 
   <script>
     (() => {
-      const API_URL = 'https://script.google.com/macros/s/AKfycbzRYyJizP1fhp_EGnKpe4c64JemeK1g6_aE4yRZu8NW78UlVJibfPQiKgipIq3YXzU/exec';
+      const API_URL = 'https://script.google.com/macros/s/AKfycbwjprkAeUcpbU_yumHFM_LeW27hwoR49Soe7ax8hpUIcQPGhIUR5AJfPn2tJgSVEvjZ/exec';
       const TOKEN_KEY = 'TV_GLOBAL_TRACKER_TOKEN';
       const TRACKER_REFRESH_INTERVAL_MS = 30000;
       const entryMode = new URLSearchParams(window.location.search).get('view') || '';
@@ -897,12 +897,26 @@
           return new Date(value.getFullYear(), value.getMonth(), value.getDate());
         }
         const raw = String(value || '').trim();
-        const parts = raw.slice(0, 10).split('-').map(Number);
-        if (parts.length === 3 && parts[0] && parts[1] && parts[2]) {
-          return new Date(parts[0], parts[1] - 1, parts[2]);
+        let match = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\s])/);
+        let year;
+        let month;
+        let day;
+        if (match) {
+          [, year, month, day] = match.map(Number);
+        } else {
+          match = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:$|[T\s])/);
+          if (!match) {
+            const parsed = new Date(raw);
+            return Number.isFinite(parsed.getTime())
+              ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
+              : null;
+          }
+          [, day, month, year] = match.map(Number);
         }
-        const parsed = new Date(raw);
-        return Number.isFinite(parsed.getTime()) ? new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()) : null;
+        const date = new Date(year, month - 1, day);
+        return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+          ? date
+          : null;
       };
       const dateInputValue = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       const monthLabel = value => {
@@ -913,7 +927,9 @@
       };
       const dateLabel = value => {
         const date = localDate(value);
-        return date ? date.toLocaleDateString('vi-VN') : '—';
+        return date
+          ? `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
+          : '—';
       };
       const scheduleDateLabel = value => {
         const date = localDate(value);
@@ -923,8 +939,8 @@
       };
       const dateTimeLabel = value => {
         const date = value instanceof Date ? value : new Date(String(value || ''));
-        return Number.isFinite(date.getTime())
-          ? date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
+        return Number.isFinite(date.getTime()) && localDate(date)
+          ? `${dateLabel(date)} ${timeLabel(date)}`
           : '—';
       };
       const timeLabel = value => {

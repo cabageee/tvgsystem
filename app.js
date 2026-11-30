@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzRYyJizP1fhp_EGnKpe4c64JemeK1g6_aE4yRZu8NW78UlVJibfPQiKgipIq3YXzU/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwjprkAeUcpbU_yumHFM_LeW27hwoR49Soe7ax8hpUIcQPGhIUR5AJfPn2tJgSVEvjZ/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -550,13 +550,10 @@
         const timestamp = document.createElement('time');
         const date = new Date(item.createdAt);
         timestamp.dateTime = date.toISOString();
-        timestamp.textContent = date.toLocaleString('vi-VN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
+        timestamp.textContent = `${formatDisplayDate(date)} ${date.toLocaleTimeString('vi-VN', {
           hour: '2-digit',
           minute: '2-digit'
-        });
+        })}`;
         heading.append(title, timestamp);
 
         const message = document.createElement('p');
@@ -1258,24 +1255,19 @@
     function formatDisplayDate(value) {
       if (!value) return '';
 
+      if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return `${String(value.getDate()).padStart(2, '0')}/${String(value.getMonth() + 1).padStart(2, '0')}/${value.getFullYear()}`;
+      }
+
       const text = String(value).trim();
 
-      // yyyy-mm-dd hoặc yyyy/mm/dd
-      let match = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T\s].*)/);
+      let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\s].*)/);
       if (match) {
         const [, year, month, day] = match;
         return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
       }
 
-      // dd-mm-yyyy
-      match = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
-      if (match) {
-        const [, day, month, year] = match;
-        return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
-      }
-
-      // dd/mm/yyyy: chuẩn hóa lại số 0
-      match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:$|[T\s].*)/);
       if (match) {
         const [, day, month, year] = match;
         return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
@@ -2128,7 +2120,7 @@
       );
 
       const dateLabel = document.getElementById('teacher-login-summary-date');
-      if (dateLabel) dateLabel.textContent = `Xin chào ${currentUserName} · ${new Date().toLocaleDateString('vi-VN')}`;
+      if (dateLabel) dateLabel.textContent = `Xin chào ${currentUserName} · ${formatDisplayDate(new Date())}`;
       document.getElementById('modal-teacher-login-summary')?.classList.remove('hidden');
     }
 
@@ -2795,7 +2787,7 @@
               ${s.completedSessions || 0} / 40
             </td>
             <td class="p-2 text-center border-r border-slate-200 text-slate-500 font-mono text-[11px]">
-              ${s.regDate || '---'}
+              ${escapeHtml(formatDisplayDate(s.regDate) || '---')}
             </td>`;
 
         for (let b = 0; b < 40; b++) {
@@ -2870,7 +2862,7 @@
               <span>Lớp</span>
               ${renderLevelSelectHtml(student.level, `updateStudentLevel(${globalIdx}, this.value)`)}
             </label>
-            <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(student.regDate || '---')}</strong></div>
+            <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</strong></div>
           </div>
           <div class="master-mobile-session-heading">
             <strong>Tiến độ 40 buổi</strong>
@@ -2928,7 +2920,7 @@
             "Mã Học Viên": s.id,
             "Họ Và Tên": s.name,
             "Cấp Độ / Loại Lớp": s.level || '',
-            "Ngày Đăng Ký": s.regDate || '',
+            "Ngày Đăng Ký": formatDisplayDate(s.regDate),
             "Tổng Buổi Đã Học": s.completedSessions || 0,
             "Phụ Huynh": s.parentName || '',
             "Số Điện Thoại": s.parentPhone || s.phone || '',
@@ -2966,7 +2958,7 @@
           <td class="p-3 font-bold text-slate-800">${s.name}</td>
           <td class="p-3 text-slate-600">${s.parentName || '---'}</td>
           <td class="p-3 text-slate-600 font-mono">${s.phone || s.parentPhone || '---'}</td>
-          <td class="p-3 text-center text-slate-500 font-mono">${s.regDate || '---'}</td>
+          <td class="p-3 text-center text-slate-500 font-mono">${escapeHtml(formatDisplayDate(s.regDate) || '---')}</td>
           <td class="p-3 text-slate-600 italic">${s.note || 'Không có lý do'}</td>
           <td class="p-3 text-center action-cell">
             <button onclick="restoreInactiveStudent(${idx})" class="action-button action-button--success">${renderUiIcon('restore')} Khôi phục</button>
@@ -3084,6 +3076,9 @@
 
     async function handleAddStudentSubmit(e) {
       e.preventDefault();
+      const saveButton = document.getElementById('btn-save-student');
+      if (saveButton.disabled) return;
+
       const dob = document.getElementById('add_dob').value.trim();
       const regDate = document.getElementById('add_regDate').value.trim();
       if (!areStudentDatesValid(dob, regDate)) return;
@@ -3110,21 +3105,32 @@
         feeStatus: document.getElementById('add_feeStatus').value,
         note: document.getElementById('add_note').value.trim(),
         avatar: document.getElementById('add_avatar').value || DEFAULT_AVATAR,
-        assistants: [],
+        assistants: ['teacher', 'manager'].includes(currentUserRole) ? [currentUserName] : [],
         sessions: Array(40).fill(""),
         completedSessions: 0
       };
 
-      studentsData.push(newStudent);
-      closeModal('modal-add-student');
-      updateAllViews();
-      showToast(`Đã thêm thành công học viên ${newStudent.name}`);
-
+      saveButton.disabled = true;
+      const originalButtonText = saveButton.textContent;
+      saveButton.textContent = 'Đang lưu...';
       try {
-        await apiCall('addStudent', { student: newStudent });
+        const result = await apiCall('addStudent', { student: newStudent });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Apps Script không xác nhận đã lưu học viên.');
+        }
+
+        newStudent.id = String(result.studentId || newStudent.id).trim();
+        studentsData.push(newStudent);
+        closeModal('modal-add-student');
+        updateAllViews();
+        showToast(`Đã thêm thành công học viên ${newStudent.name}`);
         void refreshDataAfterMutation();
       } catch (err) {
-        showToast("✕ Lỗi đồng bộ lên Sheet!", "error");
+        console.error('Lỗi thêm học viên lên Google Sheet:', err);
+        showToast(`✕ Không thể lưu học viên lên Google Sheet: ${err.message}`, 'error');
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = originalButtonText;
       }
     }
 
@@ -3259,7 +3265,7 @@
             <td class="p-2 border-r text-center">${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`)}</td>
             <td class="p-3 border-r text-center font-mono font-bold ${warn.bg} ${warn.text}">${student.completedSessions || 0} / 40</td>
             <td class="p-2 border-r">${generateAssistantCheckboxes(student, idx)}</td>
-            <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${student.regDate || '---'}</td>
+            <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</td>
             <td class="p-3 text-center action-cell">
               <div class="action-buttons">
                 <button onclick="openEditStudentModal(${idx})" class="action-button action-button--neutral">${renderUiIcon('edit')} Sửa</button>

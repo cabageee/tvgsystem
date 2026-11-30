@@ -551,13 +551,10 @@
         const timestamp = document.createElement('time');
         const date = new Date(item.createdAt);
         timestamp.dateTime = date.toISOString();
-        timestamp.textContent = date.toLocaleString('vi-VN', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
+        timestamp.textContent = `${formatDisplayDate(date)} ${date.toLocaleTimeString('vi-VN', {
           hour: '2-digit',
           minute: '2-digit'
-        });
+        })}`;
         heading.append(title, timestamp);
 
         const message = document.createElement('p');
@@ -1259,24 +1256,19 @@
     function formatDisplayDate(value) {
       if (!value) return '';
 
+      if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return `${String(value.getDate()).padStart(2, '0')}/${String(value.getMonth() + 1).padStart(2, '0')}/${value.getFullYear()}`;
+      }
+
       const text = String(value).trim();
 
-      // yyyy-mm-dd hoặc yyyy/mm/dd
-      let match = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T\s].*)/);
+      let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\s].*)/);
       if (match) {
         const [, year, month, day] = match;
         return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
       }
 
-      // dd-mm-yyyy
-      match = text.match(/^(\d{1,2})-(\d{1,2})-(\d{4})/);
-      if (match) {
-        const [, day, month, year] = match;
-        return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
-      }
-
-      // dd/mm/yyyy: chuẩn hóa lại số 0
-      match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:$|[T\s].*)/);
       if (match) {
         const [, day, month, year] = match;
         return `${day.padStart(2, '0')}/${month.padStart(2, '0')}/${year}`;
@@ -1307,6 +1299,70 @@
 
       input.addEventListener('input', () => {
         input.value = formatDateInputValue(input.value, includeYear);
+      });
+    }
+
+    function setStudentDateInputValue(id, value) {
+      const input = document.getElementById(id);
+      if (!input) return;
+
+      const formatted = formatDateForInput(value);
+      const match = formatted.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      const dayInput = document.getElementById(`${id}-day`);
+      const monthInput = document.getElementById(`${id}-month`);
+      const yearInput = document.getElementById(`${id}-year`);
+
+      input.value = formatted;
+      if (!dayInput || !monthInput || !yearInput) return;
+
+      dayInput.value = match ? match[1] : '';
+      monthInput.value = match ? match[2] : '';
+      yearInput.value = match ? match[3] : '';
+    }
+
+    function setupStudentDateInput(id) {
+      const input = document.getElementById(id);
+      const parts = ['day', 'month', 'year']
+        .map(part => document.getElementById(`${id}-${part}`));
+      if (!input || parts.some(part => !part)) {
+        setupDateInput(id);
+        return;
+      }
+
+      const syncValue = () => {
+        parts.forEach((part, index) => {
+          part.value = part.value.replace(/\D/g, '').slice(0, index === 2 ? 4 : 2);
+        });
+        input.value = parts.some(part => part.value)
+          ? `${parts[0].value}/${parts[1].value}/${parts[2].value}`
+          : '';
+      };
+
+      parts.forEach((part, index) => {
+        part.addEventListener('input', () => {
+          syncValue();
+          if (part.value.length === part.maxLength && parts[index + 1]) {
+            parts[index + 1].focus();
+          }
+        });
+        part.addEventListener('keydown', event => {
+          if (event.key === 'Backspace' && !part.value && parts[index - 1]) {
+            parts[index - 1].focus();
+          }
+        });
+        part.addEventListener('paste', event => {
+          const pasted = event.clipboardData?.getData('text') || '';
+          const digits = pasted.replace(/\D/g, '');
+          const match = pasted.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+          if (match || digits.length === 8) {
+            event.preventDefault();
+            const dateValue = match
+              ? `${match[1]}/${match[2]}/${match[3]}`
+              : `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+            setStudentDateInputValue(id, dateValue);
+            parts[2].focus();
+          }
+        });
       });
     }
 
@@ -1379,8 +1435,9 @@
     }
 
     function setupAllDateInputs() {
-      ['add_dob', 'add_regDate', 'edit_dob', 'edit_regDate', 'director-attendance-date']
-        .forEach(id => setupDateInput(id, id !== 'director-attendance-date'));
+      ['add_dob', 'add_regDate', 'edit_dob', 'edit_regDate']
+        .forEach(setupStudentDateInput);
+      setupDateInput('director-attendance-date', false);
       setupSessionEditorDateInput();
     }
     function formatShortDate(value) {
@@ -2064,7 +2121,7 @@
       );
 
       const dateLabel = document.getElementById('teacher-login-summary-date');
-      if (dateLabel) dateLabel.textContent = `Xin chào ${currentUserName} · ${new Date().toLocaleDateString('vi-VN')}`;
+      if (dateLabel) dateLabel.textContent = `Xin chào ${currentUserName} · ${formatDisplayDate(new Date())}`;
       document.getElementById('modal-teacher-login-summary')?.classList.remove('hidden');
     }
 
@@ -2731,7 +2788,7 @@
               ${s.completedSessions || 0} / 40
             </td>
             <td class="p-2 text-center border-r border-slate-200 text-slate-500 font-mono text-[11px]">
-              ${s.regDate || '---'}
+              ${escapeHtml(formatDisplayDate(s.regDate) || '---')}
             </td>`;
 
         for (let b = 0; b < 40; b++) {
@@ -2806,7 +2863,7 @@
               <span>Lớp</span>
               ${renderLevelSelectHtml(student.level, `updateStudentLevel(${globalIdx}, this.value)`)}
             </label>
-            <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(student.regDate || '---')}</strong></div>
+            <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</strong></div>
           </div>
           <div class="master-mobile-session-heading">
             <strong>Tiến độ 40 buổi</strong>
@@ -2864,7 +2921,7 @@
             "Mã Học Viên": s.id,
             "Họ Và Tên": s.name,
             "Cấp Độ / Loại Lớp": s.level || '',
-            "Ngày Đăng Ký": s.regDate || '',
+            "Ngày Đăng Ký": formatDisplayDate(s.regDate),
             "Tổng Buổi Đã Học": s.completedSessions || 0,
             "Phụ Huynh": s.parentName || '',
             "Số Điện Thoại": s.parentPhone || s.phone || '',
@@ -2902,7 +2959,7 @@
           <td class="p-3 font-bold text-slate-800">${s.name}</td>
           <td class="p-3 text-slate-600">${s.parentName || '---'}</td>
           <td class="p-3 text-slate-600 font-mono">${s.phone || s.parentPhone || '---'}</td>
-          <td class="p-3 text-center text-slate-500 font-mono">${s.regDate || '---'}</td>
+          <td class="p-3 text-center text-slate-500 font-mono">${escapeHtml(formatDisplayDate(s.regDate) || '---')}</td>
           <td class="p-3 text-slate-600 italic">${s.note || 'Không có lý do'}</td>
           <td class="p-3 text-center action-cell">
             <button onclick="restoreInactiveStudent(${idx})" class="action-button action-button--success">${renderUiIcon('restore')} Khôi phục</button>
@@ -3001,12 +3058,12 @@
       const nextStudentId = generateNextStudentId();
       document.getElementById('add_id').value = nextStudentId;
       document.getElementById('add_name').value = '';
-      document.getElementById('add_dob').value = '';
+      setStudentDateInputValue('add_dob', '');
       const today = new Date();
-      document.getElementById('add_regDate').value =
+      setStudentDateInputValue('add_regDate',
         `${String(today.getDate()).padStart(2, '0')}/` +
         `${String(today.getMonth() + 1).padStart(2, '0')}/` +
-        `${today.getFullYear()}`;
+        `${today.getFullYear()}`);
       document.getElementById('add_parentName').value = '';
       document.getElementById('add_parentPhone').value = '';
       document.getElementById('add_address').value = '';
@@ -3020,6 +3077,9 @@
 
     async function handleAddStudentSubmit(e) {
       e.preventDefault();
+      const saveButton = document.getElementById('btn-save-student');
+      if (saveButton.disabled) return;
+
       const dob = document.getElementById('add_dob').value.trim();
       const regDate = document.getElementById('add_regDate').value.trim();
       if (!areStudentDatesValid(dob, regDate)) return;
@@ -3046,21 +3106,32 @@
         feeStatus: document.getElementById('add_feeStatus').value,
         note: document.getElementById('add_note').value.trim(),
         avatar: document.getElementById('add_avatar').value || DEFAULT_AVATAR,
-        assistants: [],
+        assistants: ['teacher', 'manager'].includes(currentUserRole) ? [currentUserName] : [],
         sessions: Array(40).fill(""),
         completedSessions: 0
       };
 
-      studentsData.push(newStudent);
-      closeModal('modal-add-student');
-      updateAllViews();
-      showToast(`Đã thêm thành công học viên ${newStudent.name}`);
-
+      saveButton.disabled = true;
+      const originalButtonText = saveButton.textContent;
+      saveButton.textContent = 'Đang lưu...';
       try {
-        await apiCall('addStudent', { student: newStudent });
+        const result = await apiCall('addStudent', { student: newStudent });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Apps Script không xác nhận đã lưu học viên.');
+        }
+
+        newStudent.id = String(result.studentId || newStudent.id).trim();
+        studentsData.push(newStudent);
+        closeModal('modal-add-student');
+        updateAllViews();
+        showToast(`Đã thêm thành công học viên ${newStudent.name}`);
         void refreshDataAfterMutation();
       } catch (err) {
-        showToast("✕ Lỗi đồng bộ lên Sheet!", "error");
+        console.error('Lỗi thêm học viên lên Google Sheet:', err);
+        showToast(`✕ Không thể lưu học viên lên Google Sheet: ${err.message}`, 'error');
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = originalButtonText;
       }
     }
 
@@ -3071,10 +3142,10 @@
       document.getElementById('edit_id').value = student.id;
       document.getElementById('edit_id_display').value = student.id;
       document.getElementById('edit_name').value = student.name;
-      document.getElementById('edit_dob').value =  formatDateForInput(student.dob);
+      setStudentDateInputValue('edit_dob', student.dob);
       document.getElementById('edit_gender').value = student.gender || 'Nam';
       document.getElementById('edit_level').value = student.level || '';
-      document.getElementById('edit_regDate').value = formatDateForInput(student.regDate);
+      setStudentDateInputValue('edit_regDate', student.regDate);
       document.getElementById('edit_parentName').value = student.parentName || '';
       document.getElementById('edit_parentPhone').value = student.parentPhone || student.phone || '';
       document.getElementById('edit_feeStatus').value = student.feeStatus || 'Chưa đóng';
@@ -3195,7 +3266,7 @@
             <td class="p-2 border-r text-center">${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`)}</td>
             <td class="p-3 border-r text-center font-mono font-bold ${warn.bg} ${warn.text}">${student.completedSessions || 0} / 40</td>
             <td class="p-2 border-r">${generateAssistantCheckboxes(student, idx)}</td>
-            <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${student.regDate || '---'}</td>
+            <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</td>
             <td class="p-3 text-center action-cell">
               <div class="action-buttons">
                 <button onclick="openEditStudentModal(${idx})" class="action-button action-button--neutral">${renderUiIcon('edit')} Sửa</button>

@@ -208,7 +208,7 @@ function uploadAvatarToDrive_(params) {
     const studentId = String(params.studentId || '').trim();
     const newStudentUpload = String(params.newStudent || '') === 'true';
     const canUpload = newStudentUpload
-      ? actor.role === 'director'
+      ? canAddStudent_(actor)
       : Boolean(findRowById(requireSheet_(TAB.STUDENTS), studentId))
         && (actor.role === 'director' || trackerTeacherCanAccessStudent_(actor, studentId));
     if (!canUpload) {
@@ -875,6 +875,11 @@ function handleApiAction(payload) {
 function authorizeLegacyApiAction_(actor, action, payload) {
   if (action === 'getData' || action === 'getAllData') return;
 
+  if (action === 'addStudent') {
+    if (canAddStudent_(actor)) return;
+    throw new Error('Chỉ Giám đốc, Manager hoặc Trợ giảng được thêm học viên.');
+  }
+
   if (action === 'changePassword') {
     const username = String(payload.username || '').trim();
     const isDirector = actor.role === 'director'
@@ -905,6 +910,10 @@ function authorizeLegacyApiAction_(actor, action, payload) {
   if (actor.role !== 'director') {
     throw new Error('Chỉ Giám đốc được thực hiện thao tác này.');
   }
+}
+
+function canAddStudent_(actor) {
+  return Boolean(actor && ['director', 'teacher', 'manager'].includes(actor.role));
 }
 
 function trackerTeacherCanAccessStudent_(actor, studentId) {
@@ -994,7 +1003,7 @@ function dispatchApiAction_(payload, actor) {
       return passwordResult;
 
     case 'addStudent':
-      return addStudent(payload.student);
+      return addStudent(payload.student, actor);
 
     case 'updateAttendance':
       return updateAttendance(
@@ -2271,7 +2280,7 @@ function changePassword(username, oldPassword, newPassword) {
 // THÊM HỌC VIÊN
 // =====================================================
 
-function addStudent(student) {
+function addStudent(student, actor) {
   const ss = getSpreadsheet();
   const studentSheet = requireSheet_(TAB.STUDENTS);
   const attendanceSheet = requireSheet_(TAB.ATTENDANCE);
@@ -2292,7 +2301,9 @@ function addStudent(student) {
     };
   }
 
-  const assistants = splitAssistants(student.assistants).join(', ');
+  const assistants = splitAssistants(
+    actor && ['teacher', 'manager'].includes(actor.role) ? [actor.name] : student.assistants
+  ).join(', ');
   const feeStatus = normalizeFeeStatus(student.feeStatus);
 
   studentSheet.appendRow([
