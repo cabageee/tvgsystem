@@ -20,7 +20,7 @@ app.use(cors(corsOptions));
 app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '100kb' }));
 
-const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxPLNU0GxKOZVCHXlFzwiL1TrdmXH6ZjNGhH9fBRpHXG-vSFffkHF9ZK8zR1mczpYg-/exec';
+const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzwNPDNGc36MSIc9ZAgofNAhcwIp4hq4qBPf6Tbfvbrj15VP-MAKdo6ttToCAun4xse/exec';
 
 app.get('/api/health', (req, res) => res.json({ status: 'success', service: 'tvgsystem-api' }));
 

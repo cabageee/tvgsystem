@@ -956,13 +956,20 @@ const assistantConflictCheck = context.scheduleCheckConflict_('teacher-token', {
   endTime: '10:30',
   teacher: 'Other TA'
 });
-assert.strictEqual(assistantConflictCheck.status, 'error');
 assert.strictEqual(
-  assistantConflictCheck.conflicts[0].type,
-  'TA_CONFLICT',
-  'A clash with the selected assistant must not be mislabeled as a student clash.'
+  assistantConflictCheck.status,
+  'success',
+  'A teacher may teach a different student during an existing lesson.'
 );
-assert.match(context.scheduleConflictMessage_(assistantConflictCheck), /Trợ giảng Other TA.*học viên B/);
+const simultaneousStudentSchedule = context.scheduleSave_('teacher-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV001',
+  lessonDate: '2026-12-11',
+  startTime: '09:30',
+  endTime: '10:30',
+  teacher: 'Other TA'
+});
+assert.strictEqual(simultaneousStudentSchedule.status, 'success');
 assert.throws(() => context.scheduleSave_('teacher-token', {
   scheduleType: 'FIXED',
   studentId: 'HV002',

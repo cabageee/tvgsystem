@@ -1551,8 +1551,6 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
   if (!scheduleActorCanManageStudent_(actor, student)) {
     throw new Error('Bạn không có quyền xếp lịch cho học viên này.');
   }
-  const targetTA = String(input.teacher || input.taName || actor.name).trim();
-
   let lessonDate = String(input.lessonDate || '').trim();
   let startTime = String(input.start || input.startTime || '').trim();
   let endTime = String(input.end || input.endTime || '').trim();
@@ -1621,18 +1619,15 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
     events.forEach(existing => {
       if (excludeEventId && existing.id === String(excludeEventId)) return;
       const conflict = scheduleConflictDetails_(existing, request);
-      if (!conflict) return;
-      if (conflict.taId === targetTA || conflict.studentId === student.id) {
-        const studentConflict = conflict.studentId === student.id;
-        conflicts.push({
-          date,
-          type: studentConflict ? 'STUDENT_CONFLICT' : 'TA_CONFLICT',
-          existingStudent: studentsById.get(conflict.studentId) || conflict.studentId,
-          existingTA: conflict.taId,
-          existingTime: `${conflict.startTime}-${conflict.endTime}`,
-          requestedTime: `${startTime}-${endTime}`
-        });
-      }
+      if (!conflict || conflict.studentId !== student.id) return;
+      conflicts.push({
+        date,
+        type: 'STUDENT_CONFLICT',
+        existingStudent: studentsById.get(conflict.studentId) || conflict.studentId,
+        existingTA: conflict.taId,
+        existingTime: `${conflict.startTime}-${conflict.endTime}`,
+        requestedTime: `${startTime}-${endTime}`
+      });
     });
   });
 
@@ -1645,12 +1640,8 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
 function scheduleConflictMessage_(check) {
   const conflict = check && Array.isArray(check.conflicts) ? check.conflicts[0] : null;
   if (!conflict) return 'Lịch học bị trùng. Vui lòng chọn ca khác.';
-  if (conflict.type === 'STUDENT_CONFLICT') {
-    return `Học viên ${conflict.existingStudent} đã có lịch ngày ${conflict.date} `
-      + `${conflict.existingTime} với trợ giảng ${conflict.existingTA}. Vui lòng chọn giờ khác.`;
-  }
-  return `Trợ giảng ${conflict.existingTA} đã có lịch ngày ${conflict.date} `
-    + `${conflict.existingTime} với học viên ${conflict.existingStudent}. Vui lòng chọn giờ khác.`;
+  return `Học viên ${conflict.existingStudent} đã có lịch ngày ${conflict.date} `
+    + `${conflict.existingTime} với trợ giảng ${conflict.existingTA}. Vui lòng chọn giờ khác.`;
 }
 
 function scheduleGet_(token) {
