@@ -54,11 +54,14 @@ assert(
     && weeklySchedulePage.includes('id="weekly-schedule-grid"')
     && weeklySchedulePage.includes('id="weekly-schedule-class-modal"')
     && weeklySchedulePage.includes('xl:grid-cols-7')
+    && weeklySchedulePage.includes('overflow-x-auto pb-2')
+    && weeklySchedulePage.includes('xl:min-w-[1120px]')
     && weeklySchedulePage.includes('aria-label="Tìm học viên hoặc trợ giảng"')
     && sharedScript.includes('function renderDirectorWeeklySchedule()')
     && sharedScript.includes('function renderWeeklyScheduleClassDetails(item)')
+    && sharedScript.includes('Có mặt ${presentCount}')
     && sharedScript.includes('data-open-weekly-schedule-class'),
-  'The weekly schedule page must render compact grouped classes with accessible student details.'
+  'The weekly schedule page must render a responsive, readable grid with accessible student details.'
 );
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
 assert(

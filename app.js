@@ -3443,6 +3443,7 @@
         date.setDate(date.getDate() + dayOffset);
         const dateKey = dateKeyFromLocalDate(date);
         const dayLabel = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][date.getDay()];
+        const dateLabel = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
         const classes = (classesByDate.get(dateKey) || [])
           .sort((left, right) => String(left.startTime).localeCompare(String(right.startTime))
             || String(left.teacher).localeCompare(String(right.teacher), 'vi'));
@@ -3450,20 +3451,32 @@
         totalClasses += classes.length;
         totalStudents += studentCount;
         const card = document.createElement('section');
-        card.className = 'min-h-32 rounded-xl border border-slate-200 bg-white p-2 shadow-sm';
         const isToday = dateKey === currentLocalDayKey();
+        card.className = `flex min-h-[240px] flex-col overflow-hidden rounded-2xl border ${
+          isToday ? 'border-amber-300 bg-amber-50/30 shadow-md shadow-amber-900/5' : 'border-slate-200 bg-white shadow-sm'
+        }`;
         card.setAttribute('aria-label', `${dayLabel}, ${classes.length} lớp, ${studentCount} học viên`);
         card.innerHTML = `
-          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-            <h2 class="text-xs font-extrabold ${isToday ? 'text-[#8B1515]' : 'text-slate-800'}">${dayLabel}</h2>
-            <span class="rounded-md ${isToday ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'} px-2 py-1 text-[10px] font-bold">${dateKey.slice(5).split('-').reverse().join('/')}</span>
+          <header class="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h2 class="text-sm font-extrabold ${isToday ? 'text-[#8B1515]' : 'text-slate-800'}">${dayLabel}</h2>
+                ${isToday ? '<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-amber-900">Hôm nay</span>' : ''}
+              </div>
+              <p class="mt-0.5 text-[11px] font-medium text-slate-500">${dateLabel}</p>
+            </div>
+            <span class="shrink-0 rounded-full ${isToday ? 'bg-white text-amber-900' : 'bg-slate-100 text-slate-600'} px-2.5 py-1 text-[10px] font-bold">${classes.length} lớp</span>
+          </header>
+          <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-500">
+            <span>Sĩ số trong ngày</span>
+            <span class="text-slate-700">${studentCount} học viên</span>
           </div>
-          <div class="mt-2 space-y-2" data-day-classes></div>`;
+          <div class="flex-1 space-y-2.5 p-2.5" data-day-classes></div>`;
         const classContainer = card.querySelector('[data-day-classes]');
         if (!classes.length) {
           const empty = document.createElement('p');
-          empty.className = 'py-5 text-center text-[11px] text-slate-400';
-          empty.textContent = search ? 'Không có ca phù hợp.' : 'Chưa xếp ca học.';
+          empty.className = 'flex min-h-28 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center text-[11px] leading-5 text-slate-400';
+          empty.textContent = search ? 'Không có ca phù hợp với nội dung tìm kiếm.' : 'Ngày này chưa có lịch học.';
           classContainer.append(empty);
         } else {
           classes.forEach(item => {
@@ -3477,21 +3490,22 @@
             const classCard = document.createElement('button');
             classCard.type = 'button';
             classCard.dataset.openWeeklyScheduleClass = scheduleClassKeyForCalendar(item);
-            classCard.className = 'w-full rounded-lg border border-amber-200 bg-amber-50/70 p-2 text-left hover:border-amber-400 hover:bg-amber-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
+            classCard.className = 'group w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
             classCard.setAttribute('aria-label',
               `Mở lớp ${item.startTime}-${item.endTime}, trợ giảng ${item.teacher}, ${students.length} học viên, ${presentCount} đã điểm danh, ${absentCount} vắng`
             );
             classCard.innerHTML = `
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <p class="text-[10px] font-extrabold text-[#8B1515]">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
-                  <p class="mt-1 text-[9px] font-semibold text-slate-600">Trợ giảng: ${escapeHtml(item.teacher || 'Chưa phân công')}</p>
-                </div>
-                <span class="shrink-0 rounded-full bg-white px-2 py-1 text-[9px] font-bold text-slate-700">${students.length} học viên</span>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-sm font-extrabold tracking-tight text-[#8B1515]">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
+                <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700">${students.length} HS</span>
               </div>
-              <p class="mt-2 text-[9px] font-semibold text-slate-600">
-                Đã điểm danh ${presentCount} · Vắng ${absentCount}
-              </p>`;
+              <p class="mt-1.5 truncate text-[11px] font-medium text-slate-500">
+                Trợ giảng <span class="font-bold text-slate-700">${escapeHtml(item.teacher || 'Chưa phân công')}</span>
+              </p>
+              <div class="mt-3 flex flex-wrap gap-1.5">
+                <span class="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800">Có mặt ${presentCount}</span>
+                <span class="rounded-lg bg-rose-50 px-2 py-1 text-[10px] font-bold text-rose-800">Vắng ${absentCount}</span>
+              </div>`;
             classContainer.append(classCard);
           });
         }
