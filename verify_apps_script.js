@@ -52,8 +52,18 @@ const weeklySchedulePage = fs.readFileSync(path.join(outputDirectory, 'WeeklySch
 assert(
   weeklySchedulePage.includes('id="page-director-weekly-schedule"')
     && weeklySchedulePage.includes('id="weekly-schedule-grid"')
+    && weeklySchedulePage.includes('xl:grid-cols-7')
+    && weeklySchedulePage.includes('aria-label="Tìm học viên hoặc trợ giảng"')
     && sharedScript.includes('function renderDirectorWeeklySchedule()'),
-  'The weekly schedule page must render all seven days from the shared schedule data.'
+  'The weekly schedule page must render a compact, accessible seven-day view.'
+);
+const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
+assert(
+  assignmentsPage.includes('name="student-schedule-weekday"')
+    && assignmentsPage.includes('role="dialog" aria-modal="true"')
+    && sharedScript.includes('schedule.weekdays = weekdays;')
+    && sharedScript.includes('buổi/tuần'),
+  'The student schedule form must support and display multiple weekly sessions.'
 );
 assert(
   sharedScript.includes('async function openStudentSchedule(studentId)')

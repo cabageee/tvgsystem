@@ -10,6 +10,10 @@ const initDatabaseSource = backend.slice(
   backend.indexOf('function protectAttendanceSheet_')
 );
 assert(!initDatabaseSource.includes('name: TAB.SCHEDULE'), 'initDatabase must not create a Schedule sheet.');
+assert(
+  initDatabaseSource.includes('ensureStudentScheduleColumn_(ss.getSheetByName(TAB.STUDENTS))'),
+  'initDatabase must create the inline schedule column in the student sheet.'
+);
 assert(initDatabaseSource.includes('migrateLegacyScheduleData_(ss)'), 'Existing Schedule data must be migrated.');
 
 let actorName = 'An';
@@ -816,10 +820,23 @@ assert.strictEqual(
 );
 const originalScheduleRequireSheet = context.requireSheet_;
 const originalScheduleTrackerActor = context.trackerActor_;
+const initialScheduleRecord = [{
+  type: 'EVENT',
+  fields: {
+    ID: 'event-other-ta',
+    'Student ID': 'HV002',
+    'TA ID': 'Other TA',
+    'Schedule Type': 'FIXED',
+    'Lesson Date': '2026-12-11',
+    'Start Time': '09:00',
+    'End Time': '10:00',
+    Status: 'SCHEDULED'
+  }
+}];
 const scheduleStudentSheet = makeSheet([
-  ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
-  ['HV001', 'A', '', '', 'L1', '', '', '', '', '', '', '', 'Someone else'],
-  ['HV002', 'B', '', '', 'L2', '', '', '', '', '', '', '', 'Other TA']
+  ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants', '', 'Lịch học'],
+  ['HV001', 'A', '', '', 'L1', '', '', '', '', '', '', '', 'Someone else', '', ''],
+  ['HV002', 'B', '', '', 'L2', '', '', '', '', '', '', '', 'Other TA', '', JSON.stringify(initialScheduleRecord)]
 ]);
 const scheduleEvent = context.scheduleRecordRow_('EVENT', {
   ID: 'event-other-ta',
@@ -844,10 +861,18 @@ context.requireSheet_ = name => name === 'ThongTinHocSinh'
   ? scheduleStudentSheet
   : name === 'TroGiang' ? scheduleTeacherSheet : scheduleSheet;
 context.trackerActor_ = () => teacherActor;
+const originalScheduleStudentById = context.scheduleStudentById_;
+let scheduleStudentLookupCount = 0;
+context.scheduleStudentById_ = studentId => {
+  scheduleStudentLookupCount++;
+  return originalScheduleStudentById(studentId);
+};
 const teacherSchedule = context.scheduleGet_('teacher-token');
 assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students in the schedule interface.');
 assert.strictEqual(teacherSchedule.schedule.length, 1, 'Assistants must see all assistants’ scheduled lessons.');
 assert.strictEqual(teacherSchedule.schedule[0].teacher, 'Other TA');
+assert.strictEqual(scheduleStudentLookupCount, 0, 'Schedule loading must not look up each event’s student separately.');
+context.scheduleStudentById_ = originalScheduleStudentById;
 context.trackerActor_ = () => managerActor;
 const managerSchedule = context.scheduleGet_('manager-token');
 assert.strictEqual(managerSchedule.students.length, 2, 'Managers must see all students in the schedule interface.');
@@ -882,12 +907,13 @@ assert.strictEqual(teacherScheduleSave.status, 'success', 'Assistants must be ab
 const recurringSchedule = context.scheduleSave_('teacher-token', {
   scheduleType: 'FIXED',
   studentId: 'HV001',
-  weekdays: ['MON'],
+  weekdays: ['MON', 'WED'],
   effectiveFrom: '2098-01-01',
   startTime: '17:00',
   endTime: '18:30',
   teacher: 'Other TA'
 });
+assert.strictEqual(recurringSchedule.generated, 16, 'One student may have multiple weekly sessions in a single series.');
 const recurringEvent = context.scheduleEventRows_(teacherActor)
   .find(item => item.seriesId === recurringSchedule.seriesId);
 assert.strictEqual(recurringEvent.taId, 'Other TA');
@@ -957,6 +983,13 @@ assert.strictEqual(
   JSON.parse(inlineStudentSheet.rows[1][14])[0].fields.Status,
   'PRESENT',
   'Schedule writes must be stored in the existing student row, not a separate sheet.'
+);
+const inlineScheduleValue = inlineStudentSheet.rows[1][14];
+assert.strictEqual(context.ensureStudentScheduleColumn_(inlineStudentSheet), 15);
+assert.strictEqual(
+  inlineStudentSheet.rows[1][14],
+  inlineScheduleValue,
+  'Repeated initialization must preserve existing schedule data.'
 );
 assert.strictEqual(
   context.getSpreadsheet().getSheetByName('Schedule'),

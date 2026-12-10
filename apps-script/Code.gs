@@ -80,39 +80,43 @@ function ensureStudentScheduleColumn_(sheet) {
   return newColumn;
 }
 
-function scheduleStoreRead_() {
+function scheduleStoreRead_(studentValues) {
   const sheet = requireSheet_(TAB.STUDENTS);
   const column = ensureStudentScheduleColumn_(sheet);
-  if (sheet.getLastRow() < 2) return [];
+  const rows = Array.isArray(studentValues)
+    ? studentValues.slice(1).map(row => row.slice(0, column))
+    : sheet.getLastRow() < 2
+      ? []
+      : sheet.getRange(2, 1, sheet.getLastRow() - 1, column).getValues();
+  if (!rows.length) return [];
 
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, column).getValues()
-    .reduce((entries, row, index) => {
-      const studentId = String(row[0] || '').trim();
-      const raw = row[column - 1];
-      if (!studentId || !raw) return entries;
-      let stored;
-      try {
-        stored = JSON.parse(String(raw));
-      } catch (error) {
-        throw new Error(`Dữ liệu lịch học của học viên ${studentId} không hợp lệ: ${error.message}`);
+  return rows.reduce((entries, row) => {
+    const studentId = String(row[0] || '').trim();
+    const raw = row[column - 1];
+    if (!studentId || !raw) return entries;
+    let stored;
+    try {
+      stored = JSON.parse(String(raw));
+    } catch (error) {
+      throw new Error(`Dữ liệu lịch học của học viên ${studentId} không hợp lệ: ${error.message}`);
+    }
+    if (!Array.isArray(stored)) {
+      throw new Error(`Dữ liệu lịch học của học viên ${studentId} không đúng định dạng.`);
+    }
+    stored.forEach((record, recordIndex) => {
+      if (!record || typeof record !== 'object' || !record.type || !record.fields) {
+        throw new Error(`Bản ghi lịch học ${recordIndex + 1} của học viên ${studentId} không hợp lệ.`);
       }
-      if (!Array.isArray(stored)) {
-        throw new Error(`Dữ liệu lịch học của học viên ${studentId} không đúng định dạng.`);
-      }
-      stored.forEach((record, recordIndex) => {
-        if (!record || typeof record !== 'object' || !record.type || !record.fields) {
-          throw new Error(`Bản ghi lịch học ${recordIndex + 1} của học viên ${studentId} không hợp lệ.`);
-        }
-        const values = new Array(SCHEDULE_HEADERS_.length).fill('');
-        values[0] = record.type;
-        Object.keys(record.fields).forEach(header => {
-          const fieldIndex = SCHEDULE_HEADERS_.indexOf(header);
-          if (fieldIndex !== -1) values[fieldIndex] = record.fields[header];
-        });
-        entries.push({ studentId, recordIndex, values });
+      const values = new Array(SCHEDULE_HEADERS_.length).fill('');
+      values[0] = record.type;
+      Object.keys(record.fields).forEach(header => {
+        const fieldIndex = SCHEDULE_HEADERS_.indexOf(header);
+        if (fieldIndex !== -1) values[fieldIndex] = record.fields[header];
       });
-      return entries;
-    }, []);
+      entries.push({ studentId, recordIndex, values });
+    });
+    return entries;
+  }, []);
 }
 
 function scheduleStoreWriteStudent_(studentId, records) {
@@ -614,6 +618,7 @@ function initDatabase() {
     sheet.setFrozenRows(1);
   });
 
+  ensureStudentScheduleColumn_(ss.getSheetByName(TAB.STUDENTS));
   migrateLegacyScheduleData_(ss);
   protectAttendanceSheet_(ss.getSheetByName(TAB.ATTENDANCE));
 
@@ -1403,28 +1408,29 @@ function scheduleActorCanManageStudent_(actor, student) {
   return true;
 }
 
-function scheduleEventRows_(actor) {
-  const sheet = requireSheet_(TAB.SCHEDULE);
-  if (sheet.getLastRow() < 2) return [];
-  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, SCHEDULE_HEADERS_.length).getValues();
-  return values.map((row, index) => ({
-    rowNumber: index + 2,
-    recordType: String(row[0] || ''),
-    id: String(row[1] || ''),
-    studentId: String(row[2] || ''),
-    taId: String(row[3] || ''),
-    seriesId: String(row[4] || ''),
-    scheduleType: String(row[5] || 'FIXED'),
-    lessonDate: scheduleFormatDateValue_(row[6]),
-    startTime: scheduleFormatTimeValue_(row[7]),
-    endTime: scheduleFormatTimeValue_(row[8]),
-    status: String(row[9] || 'SCHEDULED'),
-    notes: String(row[10] || ''),
-    createdBy: String(row[11] || ''),
-    createdAt: String(row[12] || ''),
-    updatedAt: String(row[13] || ''),
-    originalEventId: String(row[14] || '')
-  })).filter(item => item.recordType === 'EVENT' && item.status !== 'CANCELLED' && item.status !== 'SKIPPED');
+function scheduleEventRows_(actor, records) {
+  const rows = records
+    ? records.map(entry => entry.values)
+    : requireSheet_(TAB.SCHEDULE).getDataRange().getValues().slice(1);
+  return rows.map((row, index) => ({
+      rowNumber: index + 2,
+      recordType: String(row[0] || ''),
+      id: String(row[1] || ''),
+      studentId: String(row[2] || ''),
+      taId: String(row[3] || ''),
+      seriesId: String(row[4] || ''),
+      scheduleType: String(row[5] || 'FIXED'),
+      lessonDate: scheduleFormatDateValue_(row[6]),
+      startTime: scheduleFormatTimeValue_(row[7]),
+      endTime: scheduleFormatTimeValue_(row[8]),
+      status: String(row[9] || 'SCHEDULED'),
+      notes: String(row[10] || ''),
+      createdBy: String(row[11] || ''),
+      createdAt: String(row[12] || ''),
+      updatedAt: String(row[13] || ''),
+      originalEventId: String(row[14] || '')
+    }))
+    .filter(item => item.recordType === 'EVENT' && item.status !== 'CANCELLED' && item.status !== 'SKIPPED');
 }
 
 function scheduleFormatDateValue_(value) {
@@ -1577,6 +1583,7 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
 function scheduleGet_(token) {
   const actor = trackerActor_(token);
   const studentSheet = requireSheet_(TAB.STUDENTS);
+  ensureStudentScheduleColumn_(studentSheet);
   const studentValues = studentSheet.getDataRange().getValues();
   const students = studentValues.slice(1).map(row => ({
     id: String(row[0] || '').trim(),
@@ -1584,9 +1591,11 @@ function scheduleGet_(token) {
     level: String(row[4] || '').trim(),
     assistants: splitAssistants(row[12])
   })).filter(student => scheduleActorCanManageStudent_(actor, student));
+  const studentById = new Map(students.map(student => [student.id, student]));
+  const scheduleRecords = scheduleStoreRead_(studentValues);
 
-  const events = scheduleEventRows_(actor).map(item => {
-    const student = scheduleStudentById_(item.studentId);
+  const events = scheduleEventRows_(actor, scheduleRecords).map(item => {
+    const student = studentById.get(item.studentId);
     const date = item.lessonDate ? new Date(`${item.lessonDate}T12:00:00`) : null;
     const dayKey = date && !isNaN(date.getTime()) ? ['SUN','MON','TUE','WED','THU','FRI','SAT'][date.getDay()] : '';
     return {
@@ -1615,12 +1624,10 @@ function scheduleGet_(token) {
     timeSlots.push(`${start}-${end}`);
   }
 
-  const notificationsSheet = requireSheet_(TAB.SCHEDULE);
-  const notifications = notificationsSheet.getLastRow() > 1
-    ? notificationsSheet.getRange(2, 1, notificationsSheet.getLastRow() - 1, SCHEDULE_HEADERS_.length).getValues()
-      .filter(row => row[0] === 'NOTIFICATION' && String(row[21] || '') === actor.name)
-      .map(row => ({ id: row[1], eventId: row[14], type: row[22], message: row[23], isRead: row[24], createdAt: row[12] }))
-    : [];
+  const notifications = scheduleRecords
+    .map(entry => entry.values)
+    .filter(row => row[0] === 'NOTIFICATION' && String(row[21] || '') === actor.name)
+    .map(row => ({ id: row[1], eventId: row[14], type: row[22], message: row[23], isRead: row[24], createdAt: row[12] }));
 
   return {
     status: 'success',
