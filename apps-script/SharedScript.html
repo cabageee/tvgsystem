@@ -2591,6 +2591,10 @@
           value
         });
         if (result?.status !== 'success') throw new Error(result?.message || 'Google Sheet không xác nhận lưu điểm danh.');
+        if (result.feeStatus) {
+          student.feeStatus = result.feeStatus;
+          saveAllDataToLocalStorage();
+        }
         showToast(`Đã lưu Buổi ${sessionIdx + 1} cho ${student.name}`);
         return true;
       } catch (error) {

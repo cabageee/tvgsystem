@@ -733,11 +733,11 @@ context.requireSheet_ = originalMigrationRequireSheet;
 const attendancePermissionSheets = {
   ThongTinHocSinh: makeSheet([
     ['ID', 'Name', '', '', '', '', '', '', '', '', '', '', 'Assistants'],
-    ['HV001', 'A', '', '', '', '', '', '', '', '', '', '', 'Manager, An']
+    ['HV001', 'A', '', '', 'Thường', '', '', '', '', 'Đã đóng', '', '', 'Manager, An']
   ]),
   DiemDanh: makeSheet([
-    ['ID', 'Name', 'Registration', 'Session 1'],
-    ['HV001', 'A', '', '2026-05-01\n[GHI CHÚ]\nGhi chú cũ']
+    ['ID', 'Name', 'Registration', 'Session 1', 'Session 2', 'Session 3', 'Session 4', 'Session 5', 'Session 6'],
+    ['HV001', 'A', '', '2026-05-01\n[GHI CHÚ]\nGhi chú cũ', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05', '2026-05-06']
   ])
 };
 let savedAttendanceValue = '';
@@ -782,6 +782,11 @@ assert.strictEqual(
   '2026-05-01\n[GHI CHÚ]\nGhi chú mới',
   'Managers may edit a session note but must not change its attendance date.'
 );
+assert.strictEqual(
+  attendancePermissionSheets.ThongTinHocSinh.rows[1][9],
+  'Chưa đóng',
+  'Yellow warning at six regular-class sessions must set fee status to unpaid in column J.'
+);
 context.updateAttendance(
   'HV001',
   1,
@@ -804,6 +809,17 @@ assert.strictEqual(
   '2099-12-31\n[GHI CHÚ]\nGhi chú giám đốc',
   'Directors must retain the ability to change attendance dates.'
 );
+context.updateAttendance('HV001', 6, '', { role: 'director' });
+assert.strictEqual(
+  attendancePermissionSheets.ThongTinHocSinh.rows[1][9],
+  'Đã đóng',
+  'Removing a session below the regular-class warning threshold must set fee status to paid.'
+);
+assert.strictEqual(context.getFeeStatusFromWarning_(11, 'Full'), 'Đã đóng');
+assert.strictEqual(context.getFeeStatusFromWarning_(12, 'Full'), 'Chưa đóng');
+assert.strictEqual(context.getFeeStatusFromWarning_(12, 'Combo'), 'Đã đóng');
+assert.strictEqual(context.getFeeStatusFromWarning_(24, 'Combo'), 'Chưa đóng');
+assert.strictEqual(context.getFeeStatusFromWarning_(30, 'Combo'), 'Chưa đóng');
 context.getSpreadsheet = originalAttendanceGetSpreadsheet;
 
 const activeStudent = ['HV001', 'A', '2000-01-01', 'F', 'L1', '2026-01-01', 'P', '0900', 'Address', 'Đã đóng', 'Note', 'Avatar', 'An'];

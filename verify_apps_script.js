@@ -19,6 +19,42 @@ const sharedScriptMatch = sharedScript.match(/^<script>\s*([\s\S]*?)\s*<\/script
 assert(sharedScriptMatch, 'Shared Apps Script JavaScript wrapper is invalid.');
 new Function(sharedScriptMatch[1]);
 
+const appScriptSource = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+const appScriptUrlMatch = appScriptSource.match(/const GOOGLE_APPS_SCRIPT_URL = '([^']+)';/);
+assert(appScriptUrlMatch, 'Apps Script deployment URL is missing from app.js.');
+const staticSchedule = fs.readFileSync(path.join(__dirname, 'schedule.html'), 'utf8');
+assert(
+  staticSchedule.includes(`const API_URL = '${appScriptUrlMatch[1]}';`),
+  'The GitHub Pages schedule must use the configured Apps Script deployment URL.'
+);
+const scheduleStudentResolver = backend.match(/function scheduleStudentFromInput_\(input\) \{[\s\S]*?\n\}/);
+assert(scheduleStudentResolver, 'Schedule must resolve students using their IDs.');
+const resolveScheduleStudent = new Function(
+  'input',
+  'scheduleStudentById_',
+  'scheduleStudentByName_',
+  `${scheduleStudentResolver[0]}\nreturn scheduleStudentFromInput_(input);`
+);
+const expectedStudent = { id: 'HV002', name: 'Student' };
+assert.strictEqual(
+  resolveScheduleStudent({ studentId: 'HV002' }, id => id === 'HV002' ? expectedStudent : null, () => null),
+  expectedStudent,
+  'Schedules must resolve the selected student by ID.'
+);
+assert.strictEqual(
+  resolveScheduleStudent({ student: 'Legacy Student' }, () => null, name => name === 'Legacy Student' ? expectedStudent : null),
+  expectedStudent,
+  'Legacy schedules must continue to resolve by name.'
+);
+const scheduleTemplate = fs.readFileSync(path.join(outputDirectory, 'Schedule.html'), 'utf8');
+assert(
+  scheduleTemplate.includes("value: student.id")
+    && scheduleTemplate.includes("studentId: document.getElementById('schedule-student').value")
+    && scheduleTemplate.includes("left.id.localeCompare(right.id, 'vi', { numeric: true })")
+    && scheduleTemplate.includes("const studentLabel = item.studentId ? `${item.studentId} · ${item.student}` : item.student;"),
+  'The schedule must display and order students by ID and save the selected ID.'
+);
+
 const teacherPersonalTaskHelper = sharedScript.match(/function isTeacherPersonalTask\(task\) \{[\s\S]*?\n    \}/);
 assert(teacherPersonalTaskHelper, 'Teacher dashboard task-type helper is missing.');
 const isTeacherPersonalTask = new Function(

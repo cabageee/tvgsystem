@@ -185,6 +185,9 @@ function convertPage(page) {
       `${page.source} application script`
     );
   } else {
+    html = html
+      .replace(/<script>window\.GOOGLE_APPS_SCRIPT_URL\s*=[\s\S]*?<\/script>\s*/gi, '')
+      .replace(/<\?!= include\('BrandLogo'\); \?>\s*/gi, '');
     html = html.replace(
       /href="assets\/fontawesome\/css\/all\.min\.css"/i,
       'href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"'
@@ -218,7 +221,11 @@ function build() {
   }
 
   const scheduleSource = readSource(path.join('apps-script', 'Schedule.html'));
-  const staticSchedule = scheduleSource
+  const appScriptUrlMatch = readSource('app.js').match(/const GOOGLE_APPS_SCRIPT_URL = '([^']+)';/);
+  if (!appScriptUrlMatch) {
+    throw new Error('Could not find the Apps Script deployment URL in app.js.');
+  }
+  const staticScheduleSource = scheduleSource
     .replace(/<link rel="stylesheet" href="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/6\.7\.2\/css\/all\.min\.css">/i,
       '<link rel="stylesheet" href="assets/fontawesome/css/all.min.css">')
     .replace(/<script>window\.GOOGLE_APPS_SCRIPT_URL\s*=[\s\S]*?<\/script>\s*/gi, '')
@@ -226,6 +233,12 @@ function build() {
       '<link rel="stylesheet" href="tailwind.css">\n  <link rel="stylesheet" href="app.css">')
     .replace(/<\?!= include\('BrandLogo'\); \?>/gi, '')
     .replace(/href="\?page=index"/gi, 'href="index.html"');
+  const staticSchedule = replaceRequired(
+    staticScheduleSource,
+    /const API_URL = window\.GOOGLE_APPS_SCRIPT_URL \|\| '';/,
+    `const API_URL = '${appScriptUrlMatch[1]}';`,
+    'static schedule deployment URL'
+  );
   fs.writeFileSync(path.join(__dirname, 'schedule.html'), staticSchedule);
 
   console.log(`Built ${pageDefinitions.length} Apps Script pages in ${outputDirectory}`);

@@ -26,24 +26,6 @@
   </style>
 <script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
 <?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
-<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
-<?!= include('BrandLogo'); ?>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 font-sans">
   <main id="schedule-login" class="min-h-screen flex items-center justify-center p-4">
@@ -607,7 +589,8 @@
         const row = document.createElement('tr');
         const isInlineEditing = editingInlineScheduleId === String(item.id);
         const dateLabel = item.date ? `${item.day || ''} · ${item.date}` : item.day;
-        const values = [dateLabel, item.time, item.student, item.teacher, item.scheduleType || 'FIXED', item.status || 'SCHEDULED'];
+        const studentLabel = item.studentId ? `${item.studentId} · ${item.student}` : item.student;
+        const values = [dateLabel, item.time, studentLabel, item.teacher, item.scheduleType || 'FIXED', item.status || 'SCHEDULED'];
         values.forEach((value, index) => {
           const cell = document.createElement('td');
           if (isInlineEditing && index === 0) {
@@ -706,6 +689,7 @@
       const durationInput = row.querySelector('[data-inline-field="duration"]');
       const schedule = {
         scheduleType: item.scheduleType || 'FIXED',
+        studentId: item.studentId,
         student: item.student,
         teacher: item.teacher,
         lessonDate: dateInput ? dateInput.value : item.date,
@@ -731,13 +715,25 @@
       document.getElementById('schedule-delete').classList.toggle('hidden', !item);
       const uniqueStudents = new Map();
       scheduleStudents.forEach(student => {
-        if (!uniqueStudents.has(student.name)) uniqueStudents.set(student.name, student);
+        if (student.id && !uniqueStudents.has(student.id)) uniqueStudents.set(student.id, student);
       });
-      const studentOptions = [...uniqueStudents.values()].map(student => ({
-        value: student.name,
-        label: student.level ? `${student.name} · ${student.level}` : student.name
-      }));
-      populateSelect(document.getElementById('schedule-student'), studentOptions, 'Chọn học sinh', item ? item.student : '');
+      const studentOptions = [...uniqueStudents.values()]
+        .sort((left, right) => left.id.localeCompare(right.id, 'vi', { numeric: true }))
+        .map(student => ({
+          value: student.id,
+          label: [student.id, student.name, student.level].filter(Boolean).join(' · ')
+        }));
+      let selectedStudentId = '';
+      if (item) {
+        const studentById = scheduleStudents.find(student => student.id === item.studentId);
+        if (studentById) {
+          selectedStudentId = studentById.id;
+        } else {
+          const legacyMatches = scheduleStudents.filter(student => student.name === item.student);
+          if (legacyMatches.length === 1) selectedStudentId = legacyMatches[0].id;
+        }
+      }
+      populateSelect(document.getElementById('schedule-student'), studentOptions, 'Chọn học sinh', selectedStudentId);
       populateSelect(document.getElementById('schedule-day'), scheduleDays.map(value => ({ value, label: value })), 'Chọn thứ', item ? item.day : '');
       document.getElementById('schedule-type').value = item ? (item.scheduleType || 'FIXED') : 'FIXED';
       document.getElementById('schedule-date').value = item ? (item.date || '') : '';
@@ -786,7 +782,7 @@
         startTime: document.getElementById('schedule-start').value,
         duration: Number(document.getElementById('schedule-duration').value),
         notes: document.getElementById('schedule-notes').value,
-        student: document.getElementById('schedule-student').value
+        studentId: document.getElementById('schedule-student').value
       };
       try {
         const result = await scheduleApi('saveSchedule', { schedule, previous: editingSchedule });

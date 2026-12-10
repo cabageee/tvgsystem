@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxOUl1gvQrbMYRhWduAH8W2k2_YJGNXkOznof8IdMz8V1bcwx7_GazmHLGcvNNh5Zgq/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyY3EhfEg9IZnOj_MtUiTf5XkHZsrXkU7jBmYAb80o66ST5ZCPhU6jl3IV8F3W6CAv0/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -2591,6 +2591,10 @@
           value
         });
         if (result?.status !== 'success') throw new Error(result?.message || 'Google Sheet không xác nhận lưu điểm danh.');
+        if (result.feeStatus) {
+          student.feeStatus = result.feeStatus;
+          saveAllDataToLocalStorage();
+        }
         showToast(`Đã lưu Buổi ${sessionIdx + 1} cho ${student.name}`);
         return true;
       } catch (error) {

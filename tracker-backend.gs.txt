@@ -1256,6 +1256,15 @@ function scheduleStudentById_(studentId) {
   };
 }
 
+function scheduleStudentFromInput_(input) {
+  const studentId = String(input && input.studentId || '').trim();
+  if (studentId) {
+    const student = scheduleStudentById_(studentId);
+    if (student) return student;
+  }
+  return scheduleStudentByName_(input && input.student);
+}
+
 function scheduleActorCanManageStudent_(actor, student) {
   if (!actor || !student) return false;
   if (actor.role === 'director' || actor.role === 'manager') return true;
@@ -1344,7 +1353,7 @@ function scheduleConflictDetails_(item, newItem) {
 function scheduleCheckConflict_(token, schedule, excludeEventId) {
   const actor = trackerActor_(token);
   const input = schedule || {};
-  const student = scheduleStudentByName_(input.student);
+  const student = scheduleStudentFromInput_(input);
   if (!student) throw new Error('Không tìm thấy học viên.');
   if (!scheduleActorCanManageStudent_(actor, student)) {
     throw new Error('Bạn không có quyền xếp lịch cho học viên này.');
@@ -1501,7 +1510,7 @@ function scheduleGet_(token) {
 function scheduleSave_(token, schedule, previous) {
   const actor = trackerActor_(token);
   const input = schedule || {};
-  const student = scheduleStudentByName_(input.student);
+  const student = scheduleStudentFromInput_(input);
   if (!student) throw new Error('Không tìm thấy học viên.');
   if (!scheduleActorCanManageStudent_(actor, student)) {
     throw new Error('Bạn không có quyền xếp lịch cho học viên này.');
@@ -1555,7 +1564,7 @@ function scheduleSave_(token, schedule, previous) {
       throw new Error('Ngày học linh hoạt không hợp lệ.');
     }
     const request = {
-      student: student.name, scheduleType: 'FLEXIBLE',
+      studentId: student.id, scheduleType: 'FLEXIBLE',
       lessonDate, startTime, endTime
     };
     const check = scheduleCheckConflict_(token, {
@@ -1580,7 +1589,7 @@ function scheduleSave_(token, schedule, previous) {
     const lessonDate = String(input.lessonDate || '').trim();
     if (!trackerValidDate_(lessonDate)) throw new Error('Ngày học linh hoạt không hợp lệ.');
     const check = scheduleCheckConflict_(token, {
-      student: student.name, scheduleType: 'FLEXIBLE',
+      studentId: student.id, scheduleType: 'FLEXIBLE',
       lessonDate, startTime, endTime
     });
     if (check.status !== 'success') {
@@ -1618,7 +1627,7 @@ function scheduleSave_(token, schedule, previous) {
   if (!weekdays[0] || weekdays.some(day => !day)) throw new Error('Vui lòng chọn thứ cho lịch cố định.');
 
   const check = scheduleCheckConflict_(token, {
-    student: student.name, scheduleType: 'FIXED', weekdays,
+    studentId: student.id, scheduleType: 'FIXED', weekdays,
     effectiveFrom, effectiveUntil, startTime, endTime
   });
   if (check.status !== 'success') {
@@ -1726,7 +1735,7 @@ function scheduleCreateMakeup_(token, makeup) {
     endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`;
   }
   const check = scheduleCheckConflict_(token, {
-    student: student.name, scheduleType: 'FLEXIBLE',
+    studentId: student.id, scheduleType: 'FLEXIBLE',
     lessonDate, startTime, endTime
   });
   if (check.status !== 'success') throw new Error('Schedule Conflict Detected');
@@ -3166,12 +3175,20 @@ function serializeSessionEntry_(date, note) {
 }
 
 function updateAttendance(studentId, sessionIndex, value, actor) {
-  const sheet = getSpreadsheet().getSheetByName(TAB.ATTENDANCE);
+  const spreadsheet = getSpreadsheet();
+  const sheet = spreadsheet.getSheetByName(TAB.ATTENDANCE);
+  const studentSheet = spreadsheet.getSheetByName(TAB.STUDENTS);
 
   if (!sheet) {
     return {
       status: 'error',
       message: 'Không tìm thấy sheet DiemDanh'
+    };
+  }
+  if (!studentSheet) {
+    return {
+      status: 'error',
+      message: 'Không tìm thấy sheet ThongTinHocSinh để đồng bộ trạng thái học phí.'
     };
   }
 
@@ -3181,6 +3198,14 @@ function updateAttendance(studentId, sessionIndex, value, actor) {
     return {
       status: 'error',
       message: 'Số buổi học không hợp lệ'
+    };
+  }
+
+  const studentRow = findRowById(studentSheet, studentId);
+  if (!studentRow) {
+    return {
+      status: 'error',
+      message: 'Không tìm thấy học viên trong ThongTinHocSinh.'
     };
   }
 
@@ -3196,11 +3221,14 @@ function updateAttendance(studentId, sessionIndex, value, actor) {
         const submittedEntry = parseSessionEntry_(nextValue);
         nextValue = serializeSessionEntry_(existingEntry.date, submittedEntry.note);
       }
+      values[row][index + 2] = nextValue;
       sheet.getRange(row + 1, index + 3).setValue(nextValue);
+      const feeStatus = updateFeeStatusFromAttendance_(studentSheet, studentRow, values[row]);
 
       return {
         status: 'success',
-        message: 'Đã cập nhật điểm danh'
+        message: 'Đã cập nhật điểm danh',
+        feeStatus
       };
     }
   }
@@ -3854,6 +3882,47 @@ function normalizeFeeStatus(value) {
   return String(value || '').trim() === 'Đã đóng'
     ? 'Đã đóng'
     : 'Chưa đóng';
+}
+
+function getFeeStatusFromWarning_(completedSessions, classType) {
+  const count = Math.max(0, Number(completedSessions) || 0);
+  const type = normalizeStudentClassType_(classType) || 'Thường';
+  let priority = 0;
+
+  if (type === 'Combo') {
+    if (count >= 30) priority = 3;
+    else if (count >= 24) priority = 2;
+    else if (count >= 12) priority = 1;
+  } else if (type === 'Full') {
+    if (count >= 22) priority = 3;
+    else if (count >= 12) priority = 2;
+  } else {
+    if (count >= 10) priority = 3;
+    else if (count >= 6) priority = 2;
+  }
+
+  return priority >= 2 ? 'Chưa đóng' : 'Đã đóng';
+}
+
+function updateFeeStatusFromAttendance_(studentSheet, studentRow, attendanceValues) {
+  const classTypeColumn = findStudentClassTypeColumn_(studentSheet);
+  const studentValues = studentSheet
+    .getRange(studentRow, 1, 1, Math.max(13, classTypeColumn))
+    .getValues()[0];
+  const classType = getStudentClassFields_(
+    studentValues[4],
+    classTypeColumn ? studentValues[classTypeColumn - 1] : ''
+  ).classType;
+  const completedSessions = attendanceValues
+    .slice(3, 43)
+    .filter(value => parseSessionEntry_(value).date)
+    .length;
+  const feeStatus = getFeeStatusFromWarning_(completedSessions, classType);
+
+  if (String(studentValues[9] || '').trim() !== feeStatus) {
+    studentSheet.getRange(studentRow, 10).setValue(feeStatus);
+  }
+  return feeStatus;
 }
 
 // ================= CẬP NHẬT TRẠNG THÁI HỌC PHÍ =================
