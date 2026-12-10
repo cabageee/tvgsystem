@@ -496,13 +496,19 @@
           <div class="space-y-3 overflow-y-auto p-4">
             <div class="flex items-center justify-between gap-2">
               <p class="text-xs font-bold text-slate-700">Các ca đã xếp</p>
-              <button id="student-schedule-add" type="button" class="rounded-lg bg-[#8B1515] px-3 py-2 text-[11px] font-bold text-white hover:bg-red-900">+ Xếp ca hàng tuần</button>
+              <button id="student-schedule-add" type="button" class="rounded-lg bg-[#8B1515] px-3 py-2 text-[11px] font-bold text-white hover:bg-red-900">+ Xếp ca</button>
             </div>
             <div id="student-schedule-list" class="space-y-2" aria-live="polite"></div>
-            <p id="student-schedule-empty" role="status" class="hidden rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">Chưa có ca học. Bấm “Xếp ca hàng tuần” để thêm.</p>
+            <p id="student-schedule-empty" role="status" class="hidden rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">Chưa có ca học. Bấm “Xếp ca” để thêm.</p>
             <form id="student-schedule-form" class="hidden space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p id="student-schedule-form-title" class="text-xs font-bold text-slate-800">Xếp ca hàng tuần</p>
+              <p id="student-schedule-form-title" class="text-xs font-bold text-slate-800">Xếp ca học</p>
               <div id="student-schedule-weekly-fields" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label id="student-schedule-type-wrap" class="sm:col-span-2 text-[11px] font-semibold text-slate-600">Loại lịch
+                  <select id="student-schedule-type" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal">
+                    <option value="FIXED">Hàng tuần (lặp lại theo tuần)</option>
+                    <option value="FLEXIBLE">Buổi linh hoạt (không lặp lại theo tuần)</option>
+                  </select>
+                </label>
                 <fieldset id="student-schedule-weekdays-wrap" class="sm:col-span-2">
                   <legend class="text-[11px] font-semibold text-slate-600">Ngày học hằng tuần</legend>
                   <div id="student-schedule-weekdays" class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">

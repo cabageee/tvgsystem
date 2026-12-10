@@ -63,10 +63,19 @@ assert(
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
 assert(
   assignmentsPage.includes('name="student-schedule-weekday"')
+    && assignmentsPage.includes('value="FLEXIBLE">Buổi linh hoạt (không lặp lại theo tuần)')
     && assignmentsPage.includes('role="dialog" aria-modal="true"')
-    && sharedScript.includes('schedule.weekdays = weekdays;')
+    && sharedScript.includes("schedule.scheduleType = 'FLEXIBLE';")
+    && sharedScript.includes('schedule.lessonDate = lessonDate;')
+    && sharedScript.includes('function updateStudentScheduleFormFields')
     && !sharedScript.includes('buổi/tuần'),
-  'The student schedule form must support multiple weekly sessions without showing a weekly count.'
+  'The student schedule form must support weekly and one-off flexible lessons without showing a weekly count.'
+);
+assert(
+  sharedScript.includes('openDirectAvatarOptions(${globalIdx})')
+    && sharedScript.includes('Sửa hồ sơ')
+    && sharedScript.includes("openEditStudentModal(${globalIdx})"),
+  'Teacher student cards must provide direct avatar options and profile editing.'
 );
 assert(
   sharedScript.includes('async function openStudentSchedule(studentId)')

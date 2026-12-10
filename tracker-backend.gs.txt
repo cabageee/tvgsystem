@@ -1171,6 +1171,18 @@ function authorizeLegacyApiAction_(actor, action, payload) {
       && trackerTeacherCanAccessStudent_(actor, student.id)) return;
   }
 
+  if (action === 'updateStudentInfo' && actor.role === 'teacher') {
+    const student = payload.student || {};
+    const editableFields = [
+      'name', 'dob', 'gender', 'level', 'classType', 'regDate',
+      'parentName', 'parentPhone', 'address', 'feeStatus', 'note', 'avatar'
+    ];
+    const keys = Object.keys(student).filter(key => key !== 'id');
+    if (keys.length > 0 && keys.every(key => editableFields.includes(key))
+      && trackerTeacherCanAccessStudent_(actor, student.id)) return;
+    throw new Error('Bạn chỉ được sửa thông tin học viên được phân công.');
+  }
+
   if (actor.role === 'manager'
     && ['update_assistants', 'addTeacher', 'deleteTeacher', 'addLevel', 'deleteLevel'].includes(action)) {
     return;

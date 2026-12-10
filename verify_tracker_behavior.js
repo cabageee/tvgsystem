@@ -469,17 +469,36 @@ assert.strictEqual(
   'Existing teacher sessions must not be blocked by a stale password-change requirement.'
 );
 context.dispatchApiAction_ = queueOriginalDispatchApiAction;
+const originalManagerStudentAccessCheck = context.trackerTeacherCanAccessStudent_;
+context.trackerTeacherCanAccessStudent_ = () => true;
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(
+    { name: 'An', role: 'teacher' },
+    'updateStudentInfo',
+    { student: { id: 'HV001', name: 'Changed', feeStatus: 'Đã đóng' } }
+  ),
+  'Teachers must be able to edit profile fields for assigned students.'
+);
+context.trackerTeacherCanAccessStudent_ = () => false;
 assert.throws(
   () => context.authorizeLegacyApiAction_(
     { name: 'An', role: 'teacher' },
     'updateStudentInfo',
-    { student: { id: 'HV001', name: 'Changed' } }
+    { student: { id: 'HV999', name: 'Changed' } }
   ),
-  /Chỉ Giám đốc/,
-  'Teachers must not edit student profile data.'
+  /sửa thông tin học viên được phân công/,
+  'Teachers must not edit profiles outside their assignment.'
 );
-const originalManagerStudentAccessCheck = context.trackerTeacherCanAccessStudent_;
 context.trackerTeacherCanAccessStudent_ = () => true;
+assert.throws(
+  () => context.authorizeLegacyApiAction_(
+    { name: 'An', role: 'teacher' },
+    'updateStudentInfo',
+    { student: { id: 'HV001', assistants: ['An', 'Other'] } }
+  ),
+  /sửa thông tin học viên được phân công/,
+  'Teachers must not change assistant assignments through profile updates.'
+);
 assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(
     { name: 'Manager', role: 'manager' },
