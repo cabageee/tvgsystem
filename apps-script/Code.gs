@@ -134,6 +134,36 @@ function scheduleStoreWriteStudent_(studentId, records) {
   sheet.getRange(studentRow, column).setValue(JSON.stringify(packed));
 }
 
+function scheduleAppendRecordsForStudent_(studentId, records) {
+  if (!Array.isArray(records) || !records.length) return;
+  requireSheet_(TAB.SCHEDULE).appendRows(records, studentId);
+}
+
+function scheduleUpdateRecordForStudent_(studentId, recordId, updates, appendedRecords) {
+  const ownerId = String(studentId || '').trim();
+  const entries = scheduleStoreRead_().filter(entry => entry.studentId === ownerId);
+  const target = entries.find(entry =>
+    entry.values[0] === 'EVENT' && String(entry.values[1] || '') === String(recordId || '')
+  );
+  if (!target) throw new Error('Không tìm thấy bản ghi lịch cần cập nhật.');
+
+  Object.keys(updates || {}).forEach(header => {
+    target.values[scheduleColumnIndex_(header) - 1] = updates[header];
+  });
+  const existingIds = new Set(entries.map(entry =>
+    `${String(entry.values[0] || '')}:${String(entry.values[1] || '')}`
+  ));
+  (appendedRecords || []).forEach(record => {
+    const values = record.slice(0, SCHEDULE_HEADERS_.length);
+    while (values.length < SCHEDULE_HEADERS_.length) values.push('');
+    const key = `${String(values[0] || '')}:${String(values[1] || '')}`;
+    if (existingIds.has(key)) return;
+    entries.push({ studentId: ownerId, values });
+    existingIds.add(key);
+  });
+  scheduleStoreWriteStudent_(ownerId, entries.map(entry => entry.values));
+}
+
 function scheduleStoreSheet_() {
   function readRows() {
     return [SCHEDULE_HEADERS_].concat(scheduleStoreRead_().map(entry => entry.values));
@@ -221,6 +251,47 @@ function scheduleStoreSheet_() {
       });
       stored.push({ type: String(record[0] || ''), fields });
       sheet.getRange(studentRow, column).setValue(JSON.stringify(stored));
+    },
+    appendRows(values, studentId) {
+      const ownerId = String(studentId || '').trim();
+      if (!ownerId) throw new Error('Không xác định được học viên cho các bản ghi lịch.');
+      const sheet = requireSheet_(TAB.STUDENTS);
+      const studentRow = findRowById(sheet, ownerId);
+      if (!studentRow) throw new Error(`Không tìm thấy học viên ${ownerId} để lưu lịch.`);
+      const column = ensureStudentScheduleColumn_(sheet);
+      const raw = sheet.getRange(studentRow, column).getValue();
+      let stored = [];
+      if (raw) {
+        try {
+          stored = JSON.parse(String(raw));
+        } catch (error) {
+          throw new Error(`Dữ liệu lịch học của học viên ${ownerId} không hợp lệ: ${error.message}`);
+        }
+        if (!Array.isArray(stored)) {
+          throw new Error(`Dữ liệu lịch học của học viên ${ownerId} không đúng định dạng.`);
+        }
+      }
+
+      const existingIds = new Set(stored.map(item =>
+        `${String(item && item.type || '')}:${String(item && item.fields && item.fields.ID || '')}`
+      ));
+      let changed = false;
+      values.forEach(valuesRow => {
+        const record = valuesRow.slice(0, SCHEDULE_HEADERS_.length);
+        while (record.length < SCHEDULE_HEADERS_.length) record.push('');
+        const type = String(record[0] || '');
+        const id = String(record[1] || '');
+        const key = `${type}:${id}`;
+        if (existingIds.has(key)) return;
+        const fields = {};
+        record.forEach((value, index) => {
+          if (value !== '' && value != null) fields[SCHEDULE_HEADERS_[index]] = value;
+        });
+        stored.push({ type, fields });
+        existingIds.add(key);
+        changed = true;
+      });
+      if (changed) sheet.getRange(studentRow, column).setValue(JSON.stringify(stored));
     }
   };
 }
@@ -659,8 +730,6 @@ const API_WRITE_ACTIONS_ = new Set([
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
   'addTeacher', 'deleteTeacher', 'initDatabase',
-  'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
-  'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries',
   'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
   'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
@@ -1454,27 +1523,35 @@ function scheduleFormatTimeValue_(value) {
 }
 
 function scheduleAudit_(eventId, action, oldData, newData, actor) {
-  scheduleAppendRecord_('AUDIT', {
+  scheduleAppendRecord_('AUDIT', scheduleAuditFields_(eventId, action, oldData, newData, actor));
+}
+
+function scheduleAuditFields_(eventId, action, oldData, newData, actor, createdAt) {
+  return {
     'ID': Utilities.getUuid(),
     'Original Event ID': String(eventId || ''),
     'Action': action,
     'Old Data': JSON.stringify(oldData || null),
     'New Data': JSON.stringify(newData || null),
     'Created By': actor.name,
-    'Created At': new Date().toISOString()
-  });
+    'Created At': createdAt || new Date().toISOString()
+  };
 }
 
 function scheduleNotify_(recipient, eventId, type, message) {
-  scheduleAppendRecord_('NOTIFICATION', {
+  scheduleAppendRecord_('NOTIFICATION', scheduleNotifyFields_(recipient, eventId, type, message));
+}
+
+function scheduleNotifyFields_(recipient, eventId, type, message, createdAt) {
+  return {
     'ID': Utilities.getUuid(),
     'Recipient ID': String(recipient || ''),
     'Original Event ID': String(eventId || ''),
     'Notification Type': type,
     'Message': String(message || '').slice(0, 1000),
     'Is Read': false,
-    'Created At': new Date().toISOString()
-  });
+    'Created At': createdAt || new Date().toISOString()
+  };
 }
 
 function scheduleConflictDetails_(item, newItem) {
@@ -1552,20 +1629,26 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
     }
   }
 
+  const studentSheet = requireSheet_(TAB.STUDENTS);
+  ensureStudentScheduleColumn_(studentSheet);
+  const studentValues = studentSheet.getDataRange().getValues();
+  const studentsById = new Map(studentValues.slice(1).map(row => [
+    String(row[0] || '').trim(),
+    String(row[1] || '').trim()
+  ]));
   const conflicts = [];
-  const events = scheduleEventRows_(actor);
+  const events = scheduleEventRows_(actor, scheduleStoreRead_(studentValues));
   dates.forEach(date => {
     const request = { lessonDate: date, startTime, endTime };
     events.forEach(existing => {
       if (excludeEventId && existing.id === String(excludeEventId)) return;
       const conflict = scheduleConflictDetails_(existing, request);
       if (!conflict) return;
-      const conflictStudent = scheduleStudentById_(conflict.studentId);
       if (conflict.taId === targetTA || conflict.studentId === student.id) {
         conflicts.push({
           date,
           type: conflict.taId === actor.name ? 'TA_CONFLICT' : 'STUDENT_CONFLICT',
-          existingStudent: conflictStudent ? conflictStudent.name : conflict.studentId,
+          existingStudent: studentsById.get(conflict.studentId) || conflict.studentId,
           existingTA: conflict.taId,
           existingTime: `${conflict.startTime}-${conflict.endTime}`,
           requestedTime: `${startTime}-${endTime}`
@@ -1670,7 +1753,6 @@ function scheduleSave_(token, schedule, previous) {
   }
 
   if (previous && previous.id) {
-    const sheet = requireSheet_(TAB.SCHEDULE);
     const row = scheduleEventRows_(actor).find(item => item.id === String(previous.id));
     if (!row) throw new Error('Không tìm thấy buổi học cần chỉnh sửa.');
     const targetTA = String(input.teacher || row.taId || '').trim();
@@ -1708,16 +1790,27 @@ function scheduleSave_(token, schedule, previous) {
       taName: targetTA
     }, row.id);
     if (check.status !== 'success') throw new Error('Schedule Conflict Detected');
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('Student ID')).setValue(student.id);
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('TA ID')).setValue(targetTA);
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('Lesson Date')).setValue(lessonDate);
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('Start Time')).setValue(startTime);
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('End Time')).setValue(endTime);
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('Notes')).setValue(String(input.notes || row.notes).slice(0, 2000));
-    sheet.getRange(row.rowNumber, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
+    const now = new Date().toISOString();
+    const note = String(input.notes || row.notes).slice(0, 2000);
     const newData = { studentId: student.id, taId: targetTA, lessonDate, startTime, endTime, status: row.status };
-    scheduleAudit_(row.id, 'UPDATE', oldData, newData, actor);
-    scheduleNotify_(actor.role === 'teacher' ? 'Giám đốc' : actor.name, row.id, 'UPDATED', `Lịch học ${student.name} đã được cập nhật.`);
+    scheduleUpdateRecordForStudent_(row.studentId, row.id, {
+      'Student ID': student.id,
+      'TA ID': targetTA,
+      'Lesson Date': lessonDate,
+      'Start Time': startTime,
+      'End Time': endTime,
+      'Notes': note,
+      'Updated At': now
+    }, [
+      scheduleRecordRow_('AUDIT', scheduleAuditFields_(row.id, 'UPDATE', oldData, newData, actor, now)),
+      scheduleRecordRow_('NOTIFICATION', scheduleNotifyFields_(
+        actor.role === 'teacher' ? 'Giám đốc' : actor.name,
+        row.id,
+        'UPDATED',
+        `Lịch học ${student.name} đã được cập nhật.`,
+        now
+      ))
+    ]);
     return { status: 'success', message: 'Đã cập nhật lịch học.' };
   }
 
@@ -1741,25 +1834,33 @@ function scheduleSave_(token, schedule, previous) {
     }
     const eventId = Utilities.getUuid();
     const now = new Date().toISOString();
-    scheduleAppendRecord_('EVENT', {
-      'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
-      'Schedule Type': 'FLEXIBLE', 'Lesson Date': lessonDate,
-      'Start Time': startTime, 'End Time': endTime, 'Status': 'SCHEDULED',
-      'Notes': String(input.notes || '').slice(0, 2000),
-      'Created By': actor.name, 'Created At': now, 'Updated At': now
-    });
-    scheduleAudit_(eventId, 'CREATE', null, {
+    const newData = {
       studentId: student.id, taId: targetTA, lessonDate, startTime, endTime,
       scheduleType: 'FLEXIBLE'
-    }, actor);
-    scheduleNotify_(actor.role === 'teacher' ? 'Giám đốc' : actor.name, eventId, 'CREATED',
-      `Lịch linh hoạt mới cho ${student.name}: ${lessonDate} ${startTime}-${endTime}.`);
+    };
+    scheduleAppendRecordsForStudent_(student.id, [
+      scheduleRecordRow_('EVENT', {
+        'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
+        'Schedule Type': 'FLEXIBLE', 'Lesson Date': lessonDate,
+        'Start Time': startTime, 'End Time': endTime, 'Status': 'SCHEDULED',
+        'Notes': String(input.notes || '').slice(0, 2000),
+        'Created By': actor.name, 'Created At': now, 'Updated At': now
+      }),
+      scheduleRecordRow_('AUDIT', scheduleAuditFields_(eventId, 'CREATE', null, newData, actor, now)),
+      scheduleRecordRow_('NOTIFICATION', scheduleNotifyFields_(
+        actor.role === 'teacher' ? 'Giám đốc' : actor.name,
+        eventId,
+        'CREATED',
+        `Lịch linh hoạt mới cho ${student.name}: ${lessonDate} ${startTime}-${endTime}.`,
+        now
+      ))
+    ]);
     return { status: 'success', message: 'Đã lưu lịch linh hoạt.', eventId };
   }
 
-  const weekdays = Array.isArray(input.weekdays) && input.weekdays.length
+  const weekdays = Array.from(new Set(Array.isArray(input.weekdays) && input.weekdays.length
     ? input.weekdays.map(scheduleDayKey_)
-    : [scheduleDayKey_(input.day)];
+    : [scheduleDayKey_(input.day)]));
   const effectiveFrom = trackerValidDate_(String(input.effectiveFrom || '').trim())
     ? String(input.effectiveFrom).trim()
     : formatDate(new Date());
@@ -1780,16 +1881,17 @@ function scheduleSave_(token, schedule, previous) {
 
   const seriesId = Utilities.getUuid();
   const now = new Date().toISOString();
-  scheduleAppendRecord_('SERIES', {
+  const records = [scheduleRecordRow_('SERIES', {
     'ID': seriesId, 'Student ID': student.id, 'TA ID': targetTA,
     'Series ID': seriesId, 'Schedule Type': 'FIXED',
     'Start Time': startTime, 'End Time': endTime,
     'Weekdays JSON': JSON.stringify(weekdays),
     'Effective From': effectiveFrom, 'Effective Until': effectiveUntil,
     'Status': 'ACTIVE', 'Created By': actor.name, 'Created At': now, 'Updated At': now
-  });
+  })];
 
   let generated = 0;
+  const generatedDates = new Set();
   for (let week = 0; week < 8; week++) {
     weekdays.forEach(dayKey => {
       const date = new Date(`${effectiveFrom}T12:00:00`);
@@ -1798,27 +1900,34 @@ function scheduleSave_(token, schedule, previous) {
       date.setDate(date.getDate() + delta + week * 7);
       const lessonDate = formatDate(date);
       if (effectiveUntil && lessonDate > effectiveUntil) return;
-      const duplicate = scheduleEventRows_(actor).some(item =>
-        item.seriesId === seriesId && item.lessonDate === lessonDate
-      );
-      if (duplicate) return;
+      if (generatedDates.has(lessonDate)) return;
+      generatedDates.add(lessonDate);
       const eventId = Utilities.getUuid();
-      scheduleAppendRecord_('EVENT', {
+      const newData = {
+        seriesId, studentId: student.id, taId: targetTA,
+        lessonDate, startTime, endTime, scheduleType: 'FIXED'
+      };
+      records.push(scheduleRecordRow_('EVENT', {
         'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
         'Series ID': seriesId, 'Schedule Type': 'FIXED',
         'Lesson Date': lessonDate, 'Start Time': startTime, 'End Time': endTime,
         'Status': 'SCHEDULED', 'Notes': String(input.notes || '').slice(0, 2000),
         'Created By': actor.name, 'Created At': now, 'Updated At': now
-      });
-      scheduleAudit_(eventId, 'CREATE', null, {
-        seriesId, studentId: student.id, taId: targetTA,
-        lessonDate, startTime, endTime, scheduleType: 'FIXED'
-      }, actor);
+      }));
+      records.push(scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+        eventId, 'CREATE', null, newData, actor, now
+      )));
       generated++;
     });
   }
-  scheduleNotify_(actor.role === 'teacher' ? 'Giám đốc' : actor.name, seriesId, 'CREATED',
-    `Lịch cố định mới cho ${student.name}: ${weekdays.map(scheduleVietnameseDay_).join(', ')} ${startTime}-${endTime}.`);
+  records.push(scheduleRecordRow_('NOTIFICATION', scheduleNotifyFields_(
+    actor.role === 'teacher' ? 'Giám đốc' : actor.name,
+    seriesId,
+    'CREATED',
+    `Lịch cố định mới cho ${student.name}: ${weekdays.map(scheduleVietnameseDay_).join(', ')} ${startTime}-${endTime}.`,
+    now
+  )));
+  scheduleAppendRecordsForStudent_(student.id, records);
   return { status: 'success', message: `Đã lưu lịch cố định (${generated} buổi).`, seriesId, generated };
 }
 

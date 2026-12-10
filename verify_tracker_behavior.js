@@ -852,6 +852,13 @@ const scheduleSheet = makeSheet([
   context.scheduleRecordRow_('HEADER', {}),
   scheduleEvent
 ]);
+let scheduleBatchAppendCount = 0;
+const scheduleBatchSizes = [];
+scheduleSheet.appendRows = function (rows) {
+  scheduleBatchAppendCount++;
+  scheduleBatchSizes.push(rows.length);
+  rows.forEach(row => this.appendRow(row));
+};
 const scheduleTeacherSheet = makeSheet([
   ['Name', 'Password'],
   ['An', 'password'],
@@ -860,6 +867,53 @@ const scheduleTeacherSheet = makeSheet([
 context.requireSheet_ = name => name === 'ThongTinHocSinh'
   ? scheduleStudentSheet
   : name === 'TroGiang' ? scheduleTeacherSheet : scheduleSheet;
+const batchStoreStudentSheet = makeSheet([
+  ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants', '', 'Lịch học'],
+  ['HV-BATCH', 'Batch Test', '', '', 'L1', '', '', '', '', '', '', '', '', '', '']
+]);
+const originalBatchStoreGetRange = batchStoreStudentSheet.getRange;
+let batchStoreWriteCount = 0;
+batchStoreStudentSheet.getRange = function (row, column, numRows, numColumns) {
+  const range = originalBatchStoreGetRange.call(this, row, column, numRows, numColumns);
+  if (row === 2 && column === 15) {
+    const setValue = range.setValue;
+    range.setValue = value => {
+      batchStoreWriteCount++;
+      setValue(value);
+    };
+  }
+  return range;
+};
+const originalBatchStoreRequireSheet = context.requireSheet_;
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? batchStoreStudentSheet
+  : originalBatchStoreRequireSheet(name);
+const persistedScheduleBatch = [
+  context.scheduleRecordRow_('SERIES', { ID: 'batch-series', 'Student ID': 'HV-BATCH' }),
+  context.scheduleRecordRow_('EVENT', { ID: 'batch-event', 'Student ID': 'HV-BATCH' }),
+  context.scheduleRecordRow_('AUDIT', { ID: 'batch-audit', 'Original Event ID': 'batch-event' })
+];
+const studentScheduleStore = context.scheduleStoreSheet_();
+studentScheduleStore.appendRows(persistedScheduleBatch, 'HV-BATCH');
+studentScheduleStore.appendRows(persistedScheduleBatch, 'HV-BATCH');
+const storedBatchRecords = JSON.parse(batchStoreStudentSheet.rows[1][14]);
+assert.strictEqual(batchStoreWriteCount, 1, 'Appending multiple schedule records must write the student cell once.');
+assert.strictEqual(storedBatchRecords.length, 3, 'Batch retries with identical record IDs must not duplicate records.');
+context.scheduleUpdateRecordForStudent_('HV-BATCH', 'batch-event', {
+  Notes: 'Updated in place',
+  'Updated At': '2090-01-01T00:00:00.000Z'
+}, [
+  context.scheduleRecordRow_('AUDIT', { ID: 'batch-update-audit', 'Original Event ID': 'batch-event' }),
+  context.scheduleRecordRow_('NOTIFICATION', { ID: 'batch-update-notification', 'Original Event ID': 'batch-event' })
+]);
+const updatedBatchRecords = JSON.parse(batchStoreStudentSheet.rows[1][14]);
+assert.strictEqual(batchStoreWriteCount, 2, 'Updating an event and adding its audit/notification must write once.');
+assert.strictEqual(updatedBatchRecords.length, 5);
+assert.strictEqual(
+  updatedBatchRecords.find(record => record.type === 'EVENT').fields.Notes,
+  'Updated in place'
+);
+context.requireSheet_ = originalBatchStoreRequireSheet;
 context.trackerActor_ = () => teacherActor;
 const originalScheduleStudentById = context.scheduleStudentById_;
 let scheduleStudentLookupCount = 0;
@@ -882,6 +936,16 @@ const originalScheduleNotify = context.scheduleNotify_;
 context.scheduleAudit_ = () => {};
 context.scheduleNotify_ = () => {};
 context.trackerActor_ = () => teacherActor;
+const conflictCheck = context.scheduleCheckConflict_('teacher-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV002',
+  lessonDate: '2026-12-11',
+  startTime: '09:30',
+  endTime: '10:30',
+  teacher: 'Other TA'
+});
+assert.strictEqual(conflictCheck.status, 'error', 'Existing schedule conflicts must still be rejected.');
+assert.strictEqual(conflictCheck.conflicts[0].existingStudent, 'B');
 const oneOffSchedule = context.scheduleSave_('teacher-token', {
   scheduleType: 'FLEXIBLE',
   studentId: 'HV001',
@@ -904,6 +968,13 @@ const teacherScheduleSave = context.scheduleSave_('teacher-token', {
   endTime: '16:30'
 });
 assert.strictEqual(teacherScheduleSave.status, 'success', 'Assistants must be able to add schedules for any student.');
+const originalScheduleEventRows = context.scheduleEventRows_;
+let recurringEventReadCount = 0;
+context.scheduleEventRows_ = (...args) => {
+  recurringEventReadCount++;
+  return originalScheduleEventRows(...args);
+};
+const batchCountBeforeRecurringSave = scheduleBatchAppendCount;
 const recurringSchedule = context.scheduleSave_('teacher-token', {
   scheduleType: 'FIXED',
   studentId: 'HV001',
@@ -913,7 +984,11 @@ const recurringSchedule = context.scheduleSave_('teacher-token', {
   endTime: '18:30',
   teacher: 'Other TA'
 });
+context.scheduleEventRows_ = originalScheduleEventRows;
 assert.strictEqual(recurringSchedule.generated, 16, 'One student may have multiple weekly sessions in a single series.');
+assert.strictEqual(recurringEventReadCount, 1, 'Creating a recurring series must scan existing events only once.');
+assert.strictEqual(scheduleBatchAppendCount, batchCountBeforeRecurringSave + 1, 'A recurring series must be persisted in one batch.');
+assert.strictEqual(scheduleBatchSizes[scheduleBatchSizes.length - 1], 34, 'A two-day recurring series must batch its series, 16 events, audits, and notification.');
 const recurringEvent = context.scheduleEventRows_(teacherActor)
   .find(item => item.seriesId === recurringSchedule.seriesId);
 assert.strictEqual(recurringEvent.taId, 'Other TA');
@@ -922,6 +997,39 @@ assert.strictEqual(
   scheduleSheet.rows.filter(row => row[0] === 'EVENT' && row[4] === recurringSchedule.seriesId && row[9] === 'CANCELLED').length,
   recurringSchedule.generated,
   'Ending a recurring schedule must remove its future scheduled occurrences.'
+);
+const originalFullWeekUuid = context.Utilities.getUuid;
+let fullWeekUuidCounter = 0;
+context.Utilities.getUuid = () => `full-week-${++fullWeekUuidCounter}`;
+const fullWeekBatchCountBefore = scheduleBatchAppendCount;
+let fullWeekEventReadCount = 0;
+context.scheduleEventRows_ = (...args) => {
+  fullWeekEventReadCount++;
+  return originalScheduleEventRows(...args);
+};
+const fullWeekSchedule = context.scheduleSave_('teacher-token', {
+  scheduleType: 'FIXED',
+  studentId: 'HV001',
+  weekdays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'],
+  effectiveFrom: '2098-03-01',
+  startTime: '17:00',
+  endTime: '18:00',
+  teacher: 'Other TA'
+});
+context.scheduleEventRows_ = originalScheduleEventRows;
+context.Utilities.getUuid = originalFullWeekUuid;
+assert.strictEqual(fullWeekSchedule.generated, 56, 'A full-week schedule must generate 7 sessions per week for 8 weeks.');
+assert.strictEqual(fullWeekEventReadCount, 1, 'A full-week schedule must scan existing events only once.');
+assert.strictEqual(scheduleBatchAppendCount, fullWeekBatchCountBefore + 1, 'A full-week schedule must be persisted in one batch.');
+assert.strictEqual(scheduleBatchSizes[scheduleBatchSizes.length - 1], 114, 'A full-week batch must contain one series, 56 events, 56 audits, and one notification.');
+const fullWeekEvents = originalScheduleEventRows(teacherActor)
+  .filter(item => item.seriesId === fullWeekSchedule.seriesId);
+assert.strictEqual(fullWeekEvents.length, 56);
+assert.strictEqual(new Set(fullWeekEvents.map(item => item.lessonDate)).size, 56, 'Full-week occurrences must have unique dates.');
+assert.strictEqual(
+  new Set(fullWeekEvents.map(item => new Date(`${item.lessonDate}T12:00:00`).getDay())).size,
+  7,
+  'Full-week occurrences must cover every weekday, including Saturday and Sunday.'
 );
 context.trackerActor_ = () => managerActor;
 const managerScheduleSave = context.scheduleSave_('manager-token', {
