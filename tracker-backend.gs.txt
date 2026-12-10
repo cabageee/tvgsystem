@@ -1727,8 +1727,18 @@ function scheduleGroupEvents_(events) {
   });
   return Array.from(classes.values()).map(group => ({
     ...group,
-    students: group.students.sort((left, right) => left.name.localeCompare(right.name, 'vi'))
+    students: group.students.sort((left, right) =>
+      scheduleAttendancePriority_(left.status) - scheduleAttendancePriority_(right.status)
+      || left.name.localeCompare(right.name, 'vi')
+    )
   }));
+}
+
+function scheduleAttendancePriority_(status) {
+  const value = String(status || '').toUpperCase();
+  if (value === 'ABSENT') return 0;
+  if (value === 'PRESENT' || value === 'COMPLETED') return 1;
+  return 2;
 }
 
 function scheduleSave_(token, schedule, previous) {

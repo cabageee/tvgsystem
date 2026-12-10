@@ -52,10 +52,13 @@ const weeklySchedulePage = fs.readFileSync(path.join(outputDirectory, 'WeeklySch
 assert(
   weeklySchedulePage.includes('id="page-director-weekly-schedule"')
     && weeklySchedulePage.includes('id="weekly-schedule-grid"')
+    && weeklySchedulePage.includes('id="weekly-schedule-class-modal"')
     && weeklySchedulePage.includes('xl:grid-cols-7')
     && weeklySchedulePage.includes('aria-label="Tìm học viên hoặc trợ giảng"')
-    && sharedScript.includes('function renderDirectorWeeklySchedule()'),
-  'The weekly schedule page must render a compact, accessible seven-day view.'
+    && sharedScript.includes('function renderDirectorWeeklySchedule()')
+    && sharedScript.includes('function renderWeeklyScheduleClassDetails(item)')
+    && sharedScript.includes('data-open-weekly-schedule-class'),
+  'The weekly schedule page must render compact grouped classes with accessible student details.'
 );
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
 assert(

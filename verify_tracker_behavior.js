@@ -932,12 +932,14 @@ const groupedScheduleClasses = context.scheduleGroupEvents_([
   { id: 'group-event-1', studentId: 'HV001', student: 'A', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'PRESENT' },
   { id: 'group-event-2', studentId: 'HV002', student: 'B', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'ABSENT' },
   { id: 'group-event-3', studentId: 'HV003', student: 'C', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'Other TA', status: 'SCHEDULED' },
-  { id: 'group-event-4', studentId: 'HV004', student: 'D', date: '2099-01-02', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'SCHEDULED' }
+  { id: 'group-event-4', studentId: 'HV004', student: 'D', date: '2099-01-02', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'SCHEDULED' },
+  { id: 'group-event-5', studentId: 'HV005', student: 'E', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'SCHEDULED' }
 ]);
 assert.strictEqual(groupedScheduleClasses.length, 3, 'Classes must split when the date or teacher differs.');
-assert.strictEqual(groupedScheduleClasses[0].students.length, 2);
-assert.strictEqual(groupedScheduleClasses[0].students[0].status, 'PRESENT');
-assert.strictEqual(groupedScheduleClasses[0].students[1].status, 'ABSENT');
+assert.strictEqual(groupedScheduleClasses[0].students.length, 3);
+assert.strictEqual(groupedScheduleClasses[0].students[0].status, 'ABSENT');
+assert.strictEqual(groupedScheduleClasses[0].students[1].status, 'PRESENT');
+assert.strictEqual(groupedScheduleClasses[0].students[2].status, 'SCHEDULED');
 context.trackerActor_ = () => managerActor;
 const managerSchedule = context.scheduleGet_('manager-token');
 assert.strictEqual(managerSchedule.students.length, 2, 'Managers must see all students in the schedule interface.');
