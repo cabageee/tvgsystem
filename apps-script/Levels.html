@@ -89,7 +89,8 @@
       <div class="p-5 space-y-4">
         <div class="text-sm text-slate-700 space-y-1">
           <p>Học viên: <strong id="payment-student-name" class="text-slate-900">...</strong></p>
-          <p>Cấp độ: <strong id="payment-class-type" class="text-[#8B1515]">...</strong></p>
+          <p>Cấp độ: <strong id="payment-academic-level" class="text-slate-800">...</strong></p>
+          <p>Loại lớp: <strong id="payment-class-type" class="text-[#8B1515]">...</strong></p>
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Gói học thanh toán</label>
@@ -121,6 +122,7 @@
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
           <dt class="text-slate-500">Trạng thái học phí</dt><dd id="fee-status-value" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Cấp độ</dt><dd id="fee-status-level" class="font-semibold text-slate-800">...</dd>
+          <dt class="text-slate-500">Loại lớp</dt><dd id="fee-status-class-type" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Số buổi đã học</dt><dd id="fee-status-sessions" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Ngày sinh</dt><dd id="fee-status-birthday" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Ngày đăng ký</dt><dd id="fee-status-reg-date" class="font-semibold text-slate-800">...</dd>
@@ -207,7 +209,7 @@
       </div>
       <form onsubmit="handleAddStudentSubmit(event)" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Mã Học Viên</label><input type="text" id="add_id" placeholder="HV001, TVG102... (Tự động nếu trống)" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Mã Học Viên</label><input type="text" id="add_id" placeholder="Tự động tạo theo số tiếp theo" readonly class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Họ và Tên *</label><input type="text" id="add_name" required placeholder="Nhập họ tên..." class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div>
             <label id="add-dob-label" class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Ngày sinh</label>
@@ -237,8 +239,11 @@
             </div>
             <input id="add_regDate" type="hidden">
           </div>
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp Độ / Loại Lớp *</label>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp độ *</label>
             <select id="add_level" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          </div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Loại lớp *</label>
+            <select id="add_class_type" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
           </div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên Phụ Huynh *</label><input type="text" id="add_parentName" required placeholder="Tên phụ huynh..." class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Số Điện Thoại *</label><input type="tel" id="add_parentPhone" required placeholder="0901234567" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
@@ -312,8 +317,11 @@
             </div>
             <input id="edit_regDate" type="hidden">
           </div>
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp Độ / Loại Lớp *</label>
-            <select id="edit_level" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp độ</label>
+            <select id="edit_level" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          </div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Loại lớp</label>
+            <select id="edit_class_type" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
           </div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên Phụ Huynh *</label><input type="text" id="edit_parentName" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Số Điện Thoại *</label><input type="tel" id="edit_parentPhone" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
@@ -434,18 +442,18 @@
       <section id="page-manage-levels" class="hidden space-y-4">
         <div class="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
           <div>
-            <h2 class="text-sm sm:text-base font-bold text-[#8B1515]">Quản Lý Loại Lớp / Cấp Độ</h2>
+            <h2 class="text-sm sm:text-base font-bold text-[#8B1515]">Quản Lý Cấp Độ</h2>
             <p class="text-xs text-slate-500 mt-0.5">Cấu hình danh sách cấp độ tùy chỉnh trên Web App</p>
           </div>
           <button onclick="showPage('page-director-list')" class="bg-slate-100 text-slate-700 px-3.5 py-2 rounded-xl text-xs font-bold active:bg-slate-200">➔ Quay Lại</button>
         </div>
         <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4 max-w-xl mx-auto">
           <form onsubmit="handleAddNewLevelSubmit(event)" class="flex gap-2 border-b pb-4">
-            <input type="text" id="new_level_name_input" required placeholder="Tên loại lớp mới (VD: Starter, Combo...)" class="flex-1 px-3 py-2 bg-slate-50 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-[#8B1515]">
-            <button type="submit" class="bg-[#8B1515] text-white px-4 py-2 rounded-xl text-xs font-bold active:scale-[0.98] shrink-0">+ Thêm Lớp</button>
+            <input type="text" id="new_level_name_input" required placeholder="Tên cấp độ mới (VD: Starter, IELTS...)" class="flex-1 px-3 py-2 bg-slate-50 border rounded-xl text-xs outline-none focus:ring-1 focus:ring-[#8B1515]">
+            <button type="submit" class="bg-[#8B1515] text-white px-4 py-2 rounded-xl text-xs font-bold active:scale-[0.98] shrink-0">+ Thêm Cấp Độ</button>
           </form>
           <div>
-            <h3 class="font-bold text-slate-800 text-xs sm:text-sm mb-3">Danh Sách Loại Lớp Tùy Chỉnh</h3>
+            <h3 class="font-bold text-slate-800 text-xs sm:text-sm mb-3">Danh Sách Cấp Độ Tùy Chỉnh</h3>
             <div id="list-custom-levels" class="space-y-2"></div>
           </div>
         </div>

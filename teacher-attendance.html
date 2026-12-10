@@ -143,7 +143,8 @@
       <div class="p-5 space-y-4">
         <div class="text-sm text-slate-700 space-y-1">
           <p>Học viên: <strong id="payment-student-name" class="text-slate-900">...</strong></p>
-          <p>Cấp độ: <strong id="payment-class-type" class="text-[#8B1515]">...</strong></p>
+          <p>Cấp độ: <strong id="payment-academic-level" class="text-slate-800">...</strong></p>
+          <p>Loại lớp: <strong id="payment-class-type" class="text-[#8B1515]">...</strong></p>
           <p>Hình thức hiện tại: <strong id="payment-current-package" class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">...</strong></p>
         </div>
         <div>
@@ -176,6 +177,7 @@
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
           <dt class="text-slate-500">Trạng thái học phí</dt><dd id="fee-status-value" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Cấp độ</dt><dd id="fee-status-level" class="font-semibold text-slate-800">...</dd>
+          <dt class="text-slate-500">Loại lớp</dt><dd id="fee-status-class-type" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Số buổi đã học</dt><dd id="fee-status-sessions" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Ngày sinh</dt><dd id="fee-status-birthday" class="font-semibold text-slate-800">...</dd>
           <dt class="text-slate-500">Ngày đăng ký</dt><dd id="fee-status-reg-date" class="font-semibold text-slate-800">...</dd>
@@ -217,31 +219,29 @@
     </div>
   </div>
 
-  <div id="modal-teacher-student-details" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full sm:max-w-xl overflow-hidden max-h-[92vh] flex flex-col">
-      <div class="bg-emerald-800 text-white p-4 flex justify-between items-center shrink-0">
-        <h3 class="font-bold text-sm uppercase tracking-wider">📋 Chi Tiết Học Viên</h3>
-        <button onclick="closeModal('modal-teacher-student-details')" aria-label="Đóng chi tiết học viên" class="text-white/80 hover:text-white text-2xl leading-none p-1">&times;</button>
+  <div id="modal-teacher-student-details" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full sm:max-w-3xl overflow-hidden max-h-[96vh] flex flex-col">
+      <div class="bg-emerald-800 text-white px-3 py-2 flex justify-between items-center shrink-0">
+        <h3 class="font-bold text-xs uppercase tracking-wider">Chi tiết điểm danh</h3>
+        <button onclick="closeModal('modal-teacher-student-details')" aria-label="Đóng chi tiết học viên" class="text-white/80 hover:text-white text-xl leading-none p-1">&times;</button>
       </div>
-      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto">
-        <div>
-          <p id="teacher-detail-student-name" class="font-bold text-base text-slate-900">...</p>
-          <p id="teacher-detail-student-level" class="text-xs text-slate-500 mt-1">...</p>
+      <div class="p-3 space-y-2 overflow-y-auto">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p id="teacher-detail-student-name" class="font-bold text-sm text-slate-900">...</p>
+          <p id="teacher-detail-student-level" class="text-[10px] text-slate-500">...</p>
         </div>
-        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-          <dt class="text-slate-500">Ngày đăng ký</dt>
-          <dd id="teacher-detail-registration-date" class="font-semibold text-slate-800">...</dd>
-          <dt class="text-slate-500">Số buổi đã học</dt>
-          <dd id="teacher-detail-session-count" class="font-semibold text-slate-800">...</dd>
+        <dl class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px]">
+          <div class="flex items-center gap-1.5"><dt class="text-slate-500">Ngày đăng ký</dt><dd id="teacher-detail-registration-date" class="font-semibold text-slate-800">...</dd></div>
+          <div class="flex items-center gap-1.5"><dt class="text-slate-500">Đã học</dt><dd id="teacher-detail-session-count" class="font-semibold text-slate-800">...</dd></div>
         </dl>
-        <section>
-          <div class="flex items-center justify-between mb-2">
-            <h4 class="text-xs font-bold uppercase text-slate-700">Thông tin 40 buổi</h4>
-            <span class="text-[10px] text-slate-500">Ngày màu xanh = đã điểm danh</span>
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-[10px] font-bold uppercase text-slate-700">40 buổi học</h4>
+            <span class="text-[9px] text-slate-500">Màu xanh: đã điểm danh</span>
           </div>
-          <div id="teacher-detail-sessions" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <div id="teacher-detail-sessions" class="grid grid-cols-8 sm:grid-cols-10 gap-1"></div>
         </section>
-        <button onclick="closeModal('modal-teacher-student-details')" class="w-full py-2.5 border rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50">Đóng</button>
+        <button onclick="closeModal('modal-teacher-student-details')" class="w-full py-1.5 border rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50">Đóng</button>
       </div>
     </div>
   </div>
@@ -322,7 +322,7 @@
       </div>
       <form onsubmit="handleAddStudentSubmit(event)" class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Mã Học Viên</label><input type="text" id="add_id" placeholder="HV001, TVG102... (Tự động nếu trống)" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Mã Học Viên</label><input type="text" id="add_id" placeholder="Tự động tạo theo số tiếp theo" readonly class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Họ và Tên *</label><input type="text" id="add_name" required placeholder="Nhập họ tên..." class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div>
             <label id="add-dob-label" class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Ngày sinh</label>
@@ -352,8 +352,11 @@
             </div>
             <input id="add_regDate" type="hidden">
           </div>
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp Độ / Loại Lớp *</label>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp độ *</label>
             <select id="add_level" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          </div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Loại lớp *</label>
+            <select id="add_class_type" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
           </div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên Phụ Huynh *</label><input type="text" id="add_parentName" required placeholder="Tên phụ huynh..." class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Số Điện Thoại *</label><input type="tel" id="add_parentPhone" required placeholder="0901234567" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
@@ -427,8 +430,11 @@
             </div>
             <input id="edit_regDate" type="hidden">
           </div>
-          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp Độ / Loại Lớp *</label>
-            <select id="edit_level" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Cấp độ</label>
+            <select id="edit_level" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
+          </div>
+          <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Loại lớp</label>
+            <select id="edit_class_type" class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></select>
           </div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Tên Phụ Huynh *</label><input type="text" id="edit_parentName" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
           <div><label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Số Điện Thoại *</label><input type="tel" id="edit_parentPhone" required class="w-full px-3 py-2 bg-slate-50 border rounded-lg text-sm sm:text-xs outline-none"></div>
@@ -502,6 +508,7 @@
             </div>
           </a>
           <div class="flex gap-1 sm:hidden">
+            <a href="schedule.html" aria-label="Lịch học" title="Lịch học" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">🗓️</a>
             <button onclick="showPage('page-change-password')" aria-label="Đổi mật khẩu" title="Đổi mật khẩu" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">🔑</button>
             <button onclick="logout()" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">Đăng xuất</button>
           </div>
@@ -510,6 +517,7 @@
         <div class="flex items-center gap-2 w-full sm:w-auto overflow-hidden">
           <nav id="teacher-tracker-nav" class="hidden w-full sm:w-auto mobile-scroll-x items-center gap-2 pb-1 sm:pb-0 pt-1 sm:pt-0" aria-label="Theo dõi công việc">
             <a id="teacher-tracker-link" href="executive-tracker.html?view=teacher" class="hidden tracker-nav-link shrink-0 text-white font-semibold transition"><i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Công việc của tôi</span></a>
+            <a href="schedule.html" class="shrink-0 bg-white/10 hover:bg-white/20 text-white text-[11px] sm:text-xs font-bold px-3 py-2 sm:py-1.5 rounded-lg shadow transition">🗓️ Lịch học</a>
             <a id="manager-tracker-link" href="executive-tracker.html?view=manager" class="hidden shrink-0 bg-amber-400 hover:bg-amber-500 text-slate-900 text-[11px] sm:text-xs font-bold px-3 py-2 sm:py-1.5 rounded-lg shadow transition">📈 Quản lý tiến độ</a>
           </nav>
           <div class="hidden sm:flex items-center gap-2">
@@ -561,6 +569,7 @@
           <div class="flex items-center gap-2 w-full sm:w-auto">
             <button onclick="fetchDataFromGoogleSheet(true)" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🔄 Làm mới</button>
             <button onclick="openAddStudentModal()" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">➕ Thêm HV</button>
+            <button id="teacher-manager-assignment-link" type="button" onclick="showPage('page-director-list')" class="hidden flex-1 sm:flex-none bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">📋 Phân công</button>
             <span class="flex-1 sm:flex-none text-center text-xs font-mono bg-emerald-900/60 px-3 py-2 rounded-xl border border-emerald-700 font-bold">Sĩ số: <strong id="teacher-student-count" class="text-amber-300">0</strong></span>
           </div>
         </div>

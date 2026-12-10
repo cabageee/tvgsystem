@@ -11,7 +11,8 @@
     let openModalStack = [];
     let modalObserver = null;
     
-    let defaultLevelOptions = ['Little Fox L1', 'Little Fox L2', 'Summer', 'Lớp kèm', 'Advance', 'IELTS', 'Full', 'Combo'];
+    let defaultLevelOptions = ['Little Fox L1', 'Little Fox L2', 'Summer', 'Lớp kèm', 'Advance', 'IELTS'];
+    const CLASS_TYPE_OPTIONS = ['Combo', 'Thường', 'Full'];
     let customLevelsList = [];
 
     const STORAGE_KEYS = {
@@ -426,6 +427,7 @@
     const NOTIFICATION_HISTORY_DAY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_DAY';
     const NOTIFICATION_HISTORY_LIMIT = 30;
     const attendanceSavingStudentIds = new Set();
+    const classTypeSavingStudentIds = new Set();
     const inFlightApiCalls = new Map();
     let localProxyUnavailableUntil = 0;
     const DATA_REFRESH_DEBOUNCE_MS = 1000;
@@ -610,7 +612,7 @@
       });
 
       const mobileActions = headerContent.querySelector('.sm\\:hidden');
-      const desktopActions = headerContent.nextElementSibling?.lastElementChild;
+      const desktopActions = headerContent.nextElementSibling;
       const notificationActionMedia = window.matchMedia('(min-width: 640px)');
       const placeNotificationButton = () => {
         const target = notificationActionMedia.matches ? desktopActions : mobileActions;
@@ -823,9 +825,9 @@
           }
 
           if (Array.isArray(res.levels)) {
-            customLevelsList = res.levels;
+            customLevelsList = res.levels.filter(level => !getStudentClassTypeValue(level));
           } else if (Array.isArray(res.config?.customLevels)) {
-            customLevelsList = res.config.customLevels;
+            customLevelsList = res.config.customLevels.filter(level => !getStudentClassTypeValue(level));
           }
           trackerManagerName = String(res.config?.trackerManager || '').trim();
           trackerManagerLoaded = true;
@@ -1184,34 +1186,32 @@
       }
     }
 
-    function isComboClass(level) {
-      if (!level) return false;
-      return String(level).toLowerCase().includes('combo');
+    function getStudentClassTypeValue(student) {
+      const value = typeof student === 'object' && student
+        ? student.classType || student.level
+        : student;
+      const normalized = String(value || '').trim().toLowerCase();
+      return CLASS_TYPE_OPTIONS.find(type => type.toLowerCase() === normalized) || '';
+    }
+
+    function getStudentClassType(student) {
+      return getStudentClassTypeValue(student) || 'Thường';
+    }
+
+    function getStudentClassLabel(student) {
+      const level = String(student?.level || '').trim();
+      const classType = getStudentClassTypeValue(student);
+      return [level || 'Chưa xếp cấp độ', classType || 'Chưa chọn loại lớp'].join(' · ');
     }
 
     function isFeePaid(student) {
       return String(student?.feeStatus || '').trim() === 'Đã đóng';
     }
 
-    function generateNextStudentId(existingList = studentsData) {
-      const list = Array.isArray(existingList) ? existingList : [];
-      const numbers = list
-        .map(student => String(student?.id || '').trim())
-        .filter(Boolean)
-        .map(id => {
-          const match = id.match(/(\d+)(?!.*\d)/);
-          return match ? Number(match[1]) : NaN;
-        })
-        .filter(num => Number.isFinite(num));
-
-      const maxNumber = numbers.length ? Math.max(...numbers) : 0;
-      return `HV${String(maxNumber + 1).padStart(3, '0')}`;
-    }
-
-    function getWarningConfig(count, level = '') {
-      const levelName = String(level).toLowerCase();
-      const isCombo = levelName.includes('combo');
-      const isFull = levelName.includes('full');
+    function getWarningConfig(count, classType = '') {
+      const classTypeName = getStudentClassType(classType);
+      const isCombo = classTypeName === 'Combo';
+      const isFull = classTypeName === 'Full';
 
       if (isCombo) {
         if (count >= 30) return { bg: 'bg-red-100', text: 'text-red-900', badge: `<span class="text-[9px] font-bold px-1.5 py-0.5 bg-red-600 text-white rounded">Combo ≥30b (Đỏ)</span>`, tBadge: `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-600 text-white">${renderUiIcon('alert')} ${count}b (Đỏ)</span>`, tBg: 'bg-red-50 border-red-500' };
@@ -1227,15 +1227,15 @@
       return { bg: 'bg-white', text: 'text-slate-800', badge: '', tBadge: '', tBg: 'bg-white border-slate-200' };
     }    
 
-    function getProgressWarningPriority(count, level = '') {
-      const levelName = String(level).toLowerCase();
-      if (levelName.includes('combo')) {
+    function getProgressWarningPriority(count, classType = '') {
+      const classTypeName = getStudentClassType(classType);
+      if (classTypeName === 'Combo') {
         if (count >= 30) return 3;
         if (count >= 24) return 2;
         if (count >= 12) return 1;
         return 0;
       }
-      if (levelName.includes('full')) {
+      if (classTypeName === 'Full') {
         if (count >= 22) return 3;
         if (count >= 12) return 2;
         return 0;
@@ -1247,9 +1247,9 @@
 
     function isStudentOverdue(s) {
       const count = s.completedSessions || 0;
-      const levelName = String(s.level || '').toLowerCase();
-      if (levelName.includes('combo')) return count >= 30;
-      if (levelName.includes('full')) return count >= 22;
+      const classType = getStudentClassType(s);
+      if (classType === 'Combo') return count >= 30;
+      if (classType === 'Full') return count >= 22;
       return count >= 10;
     }
 
@@ -1497,7 +1497,7 @@
         name.textContent = student.name || student.id || 'Học viên';
         const birthday = document.createElement('p');
         birthday.className = 'text-xs text-slate-500';
-        birthday.textContent = `${formatDisplayDate(student.dob)}${student.level ? ` · ${student.level}` : ''}`;
+        birthday.textContent = `${formatDisplayDate(student.dob)}${student.level || getStudentClassTypeValue(student) ? ` · ${getStudentClassLabel(student)}` : ''}`;
         details.append(name, birthday);
 
         const countdown = document.createElement('span');
@@ -1635,6 +1635,7 @@
 
       const studentName = document.getElementById('payment-student-name');
       const classType = document.getElementById('payment-class-type');
+      const academicLevel = document.getElementById('payment-academic-level');
       const packageSelect = document.getElementById('payment-package');
       const confirmButton = document.getElementById('btn-confirm-payment');
       const errorMessage = document.getElementById('payment-error-message');
@@ -1659,17 +1660,16 @@
       }
 
       studentName.innerText = student.name;
-      classType.innerText = student.level || 'Chưa xếp lớp';
-      const levelName = String(student.level || '').toLowerCase();
-      const currentPackage = !levelName
-        ? 'Chưa xếp lớp'
-        : isComboClass(student.level)
-          ? 'Combo'
-          : levelName.includes('full')
-            ? 'Full'
-            : 'Lớp thường';
+      const selectedClassType = getStudentClassTypeValue(student);
+      if (academicLevel) academicLevel.innerText = student.level || 'Chưa xếp cấp độ';
+      classType.innerText = selectedClassType || 'Chưa chọn (tạm tính Thường)';
+      const currentPackage = selectedClassType || 'Thường (tạm tính)';
       currentPackageLabel.innerText = currentPackage;
-      packageSelect.value = levelName.includes('combo') ? '36' : levelName.includes('full') ? '24' : '12';
+      packageSelect.value = getStudentClassType(student) === 'Combo'
+        ? '36'
+        : getStudentClassType(student) === 'Full'
+          ? '24'
+          : '12';
 
       confirmButton.disabled = false;
       confirmButton.innerText = 'Xác nhận thanh toán';
@@ -1686,6 +1686,8 @@
       document.getElementById('fee-status-student-name').innerText = student.name;
       document.getElementById('fee-status-value').innerText = isFeePaid(student) ? 'Đã đóng' : 'Chưa đóng';
       document.getElementById('fee-status-level').innerText = student.level || 'Chưa xếp lớp';
+      const classTypeLabel = document.getElementById('fee-status-class-type');
+      if (classTypeLabel) classTypeLabel.innerText = getStudentClassTypeValue(student) || 'Chưa chọn';
       document.getElementById('fee-status-sessions').innerText = `${student.completedSessions || 0} / 40`;
       document.getElementById('fee-status-birthday').innerText = formatDisplayDate(student.dob) || 'Chưa cập nhật';
       document.getElementById('fee-status-reg-date').innerText = formatDisplayDate(student.regDate) || 'Chưa cập nhật';
@@ -1752,8 +1754,20 @@
         showToast('Chức năng điểm danh riêng chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
-      if (currentUserRole !== 'director' && pageId !== 'page-teacher-attendance' && pageId !== 'page-change-password') {
+      const managerPages = ['page-director-list', 'page-manage-teachers', 'page-manage-levels', 'page-schedule'];
+      if (currentUserRole !== 'director'
+        && currentUserRole !== 'manager'
+        && pageId !== 'page-teacher-attendance'
+        && pageId !== 'page-change-password'
+        && pageId !== 'page-schedule') {
         showToast('Trang này chỉ dành cho giám đốc.', 'error');
+        pageId = 'page-teacher-attendance';
+      }
+      if (currentUserRole === 'manager'
+        && pageId !== 'page-teacher-attendance'
+        && pageId !== 'page-change-password'
+        && !managerPages.includes(pageId)) {
+        showToast('Trang này không thuộc phạm vi quản lý của Manager.', 'error');
         pageId = 'page-teacher-attendance';
       }
       const route = APP_PAGE_ROUTES[pageId];
@@ -1777,11 +1791,13 @@
       const teacherLink = document.getElementById('teacher-tracker-link');
       const managerLink = document.getElementById('manager-tracker-link');
       const nav = document.getElementById('teacher-tracker-nav');
+      const assignmentLink = document.getElementById('teacher-manager-assignment-link');
       const isAssistant = ['teacher', 'manager'].includes(currentUserRole);
       const isManager = currentUserRole === 'manager';
       if (nav) nav.classList.toggle('hidden', !isAssistant || !trackerManagerLoaded);
       if (teacherLink) teacherLink.classList.toggle('hidden', !isAssistant);
       if (managerLink) managerLink.classList.toggle('hidden', !isManager);
+      if (assignmentLink) assignmentLink.classList.toggle('hidden', !isManager);
       const taskPanel = document.getElementById('teacher-task-panel');
       if (taskPanel) taskPanel.classList.toggle('hidden', !isAssistant);
     }
@@ -2000,8 +2016,8 @@
       teacherLoginSummaryPending = false;
 
       const assignedStudents = studentsData.filter(student => normalizeAssistants(student.assistants).includes(currentUserName));
-      const renewalCount = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student.level) === 3).length;
-      const careCount = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student.level) === 2).length;
+      const renewalCount = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student) === 3).length;
+      const careCount = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student) === 2).length;
       const studentSummary = document.getElementById('teacher-login-summary-students');
       const careCountElement = document.getElementById('teacher-login-summary-care-count');
       const renewalCountElement = document.getElementById('teacher-login-summary-renewal-count');
@@ -2357,9 +2373,18 @@
     }
 
     function getAllLevels() {
-      const allSet = new Set([...defaultLevelOptions, ...customLevelsList]);
-      if (Array.isArray(studentsData)) studentsData.forEach(s => { if (s.level?.trim()) allSet.add(s.level.trim()); });
-      if (Array.isArray(inactiveStudentsData)) inactiveStudentsData.forEach(s => { if (s.level?.trim()) allSet.add(s.level.trim()); });
+      const allSet = new Set([...defaultLevelOptions, ...customLevelsList]
+        .filter(level => !getStudentClassTypeValue(level)));
+      if (Array.isArray(studentsData)) {
+        studentsData.forEach(student => {
+          if (student.level?.trim() && !getStudentClassTypeValue(student.level)) allSet.add(student.level.trim());
+        });
+      }
+      if (Array.isArray(inactiveStudentsData)) {
+        inactiveStudentsData.forEach(student => {
+          if (student.level?.trim() && !getStudentClassTypeValue(student.level)) allSet.add(student.level.trim());
+        });
+      }
       return Array.from(allSet);
     }
 
@@ -2439,15 +2464,41 @@
         const el = document.getElementById(id);
         if (!el) return;
         const currentVal = el.value;
-        const defaultText = id.includes('filter') ? '-- Tất cả Cấp độ / Loại Lớp --' : '-- Chọn Cấp Độ / Loại Lớp --';
+        const defaultText = id.includes('filter') ? '-- Tất cả Cấp độ --' : '-- Chọn Cấp độ --';
         el.innerHTML = `<option value="">${defaultText}</option>` + levels.map(l => `<option value="${l}" ${currentVal === l ? 'selected' : ''}>${l}</option>`).join('');
+      });
+      ['add_class_type', 'edit_class_type'].forEach(id => {
+        const select = document.getElementById(id);
+        if (!select) return;
+        const currentValue = select.value;
+        const isAdd = id === 'add_class_type';
+        select.innerHTML = `<option value="">${isAdd ? '-- Chọn Loại Lớp --' : '-- Chưa chọn --'}</option>`
+          + CLASS_TYPE_OPTIONS.map(type =>
+            `<option value="${type}" ${currentValue === type ? 'selected' : ''}>${type}</option>`
+          ).join('');
       });
     }
 
     function renderLevelSelectHtml(currentLevel, onChangeFnString) {
       const allLevels = getAllLevels();
-      let optionsHtml = allLevels.map(lvl => `<option value="${lvl}" ${currentLevel === lvl ? 'selected' : ''}>${lvl}</option>`).join('');
+      let optionsHtml = `<option value="">-- Chọn cấp độ --</option>`
+        + allLevels.map(lvl => `<option value="${lvl}" ${currentLevel === lvl ? 'selected' : ''}>${lvl}</option>`).join('');
       return `<select onchange="${onChangeFnString}" class="text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#8B1515] text-slate-800 cursor-pointer w-full">${optionsHtml}</select>`;
+    }
+
+    function renderClassTypeSelectHtml(student, studentIndex) {
+      const currentType = getStudentClassTypeValue(student);
+      if (!['director', 'manager'].includes(currentUserRole)) {
+        return `<span class="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">${escapeHtml(currentType || 'Chưa chọn loại')}</span>`;
+      }
+
+      const options = ['<option value="">-- Chưa chọn --</option>']
+        .concat(CLASS_TYPE_OPTIONS.map(type =>
+          `<option value="${type}" ${currentType === type ? 'selected' : ''}>${type}</option>`
+        ))
+        .join('');
+      const disabled = classTypeSavingStudentIds.has(String(student.id)) ? 'disabled' : '';
+      return `<select aria-label="Đổi loại lớp của ${escapeHtml(student.name || student.id)}" onchange="updateStudentClassType(${studentIndex}, this.value)" ${disabled} class="mt-1 w-full rounded border border-slate-300 bg-slate-50 px-1.5 py-1 text-[10px] font-semibold text-slate-700 outline-none focus:ring-1 focus:ring-[#8B1515] disabled:cursor-wait disabled:opacity-60">${options}</select>`;
     }
 
     function updateMasterStats() {
@@ -2482,6 +2533,44 @@
         void refreshDataAfterMutation();
       } catch (e) {
         showToast("✕ Lỗi đồng bộ Google Sheet", "error");
+      }
+    }
+
+    async function updateStudentClassType(studentIndex, newClassType) {
+      const student = studentsData[studentIndex];
+      if (!student || !['director', 'manager'].includes(currentUserRole)) return;
+      const studentId = String(student.id);
+      if (classTypeSavingStudentIds.has(studentId)) {
+        updateAllViews();
+        return;
+      }
+      if (newClassType && !CLASS_TYPE_OPTIONS.includes(newClassType)) {
+        showToast('Loại lớp không hợp lệ.', 'error');
+        updateAllViews();
+        return;
+      }
+
+      const previousClassType = student.classType || '';
+      if (previousClassType === newClassType) return;
+      student.classType = newClassType;
+      classTypeSavingStudentIds.add(studentId);
+      updateAllViews();
+
+      try {
+        const result = await apiCall('updateStudentInfo', {
+          student: { id: student.id, classType: newClassType }
+        });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Google Sheet không xác nhận đã đổi loại lớp.');
+        }
+        showToast(`Đã đổi loại lớp của ${student.name} thành ${newClassType || 'chưa chọn'}.`);
+        void refreshDataAfterMutation();
+      } catch (error) {
+        student.classType = previousClassType;
+        showToast(`Không thể đổi loại lớp: ${error.message}`, 'error');
+      } finally {
+        classTypeSavingStudentIds.delete(studentId);
+        updateAllViews();
       }
     }
 
@@ -2528,11 +2617,25 @@
       if (!student || !Number.isInteger(sessionIdx) || sessionIdx < 0 || sessionIdx >= 40) return;
 
       const entry = parseSessionEntry(student.sessions?.[sessionIdx]);
+      if (currentUserRole === 'manager' && !hasRecordedAttendance(student.sessions?.[sessionIdx])) {
+        showToast('Chỉ xem chi tiết các buổi đã được điểm danh.', 'error');
+        return;
+      }
       activeSessionEditor = { studentIdx, sessionIdx };
       document.getElementById('session-editor-student').textContent = student.name || student.id || 'Học viên';
-      document.getElementById('session-editor-session').textContent = `Buổi ${sessionIdx + 1} · ${student.level || 'Chưa xếp lớp'}`;
+      document.getElementById('session-editor-session').textContent = `Buổi ${sessionIdx + 1} · ${getStudentClassLabel(student)}`;
       setSessionEditorDateInput(entry.date);
       document.getElementById('session-editor-note').value = entry.note;
+      const readOnly = currentUserRole === 'manager';
+      ['session-editor-day', 'session-editor-month'].forEach(id => {
+        document.getElementById(id).disabled = readOnly;
+      });
+      document.getElementById('session-editor-note').disabled = false;
+      const editorTitle = document.querySelector('#modal-session-editor h3');
+      if (editorTitle) editorTitle.textContent = readOnly ? 'Ghi chú buổi đã điểm danh' : 'Chỉnh sửa buổi học';
+      const saveButton = document.getElementById('session-editor-save');
+      saveButton.hidden = false;
+      saveButton.textContent = readOnly ? 'Lưu ghi chú' : 'Lưu thay đổi';
       const errorMessage = document.getElementById('session-editor-error');
       errorMessage.textContent = '';
       errorMessage.classList.add('hidden');
@@ -2545,18 +2648,22 @@
 
       const dateInput = document.getElementById('session-editor-date');
       const dateValue = dateInput.value.trim();
-      const normalizedDate = normalizeAttendanceDate(dateValue);
       const errorMessage = document.getElementById('session-editor-error');
-      if (dateValue && !normalizedDate) {
+
+      const { studentIdx, sessionIdx } = activeSessionEditor;
+      const student = studentsData[studentIdx];
+      if (!student) return;
+      const existingEntry = parseSessionEntry(student.sessions?.[sessionIdx]);
+      const noteOnlyRole = currentUserRole === 'manager';
+      const normalizedDate = noteOnlyRole
+        ? (normalizeAttendanceDate(existingEntry.date) || existingEntry.date)
+        : normalizeAttendanceDate(dateValue);
+      if (!noteOnlyRole && dateValue && !normalizedDate) {
         errorMessage.textContent = 'Ngày không hợp lệ. Nhập theo định dạng dd/mm.';
         errorMessage.classList.remove('hidden');
         document.getElementById('session-editor-day').focus();
         return;
       }
-
-      const { studentIdx, sessionIdx } = activeSessionEditor;
-      const student = studentsData[studentIdx];
-      if (!student) return;
       const note = document.getElementById('session-editor-note').value.trim();
       const saveButton = document.getElementById('session-editor-save');
       saveButton.disabled = true;
@@ -2583,7 +2690,7 @@
         }
       } finally {
         saveButton.disabled = false;
-        saveButton.textContent = 'Lưu thay đổi';
+        saveButton.textContent = currentUserRole === 'manager' ? 'Lưu ghi chú' : 'Lưu thay đổi';
       }
     }
 
@@ -2712,13 +2819,13 @@
           : Array.isArray(student.sessions)
             ? student.sessions.filter(hasRecordedAttendance).length
             : 0;
-        const levelName = String(student.level || '').toLowerCase();
+        const classType = getStudentClassType(student);
 
-        if (levelName.includes('combo')) {
+        if (classType === 'Combo') {
           if (count >= 30) return 4;
           if (count >= 24) return 3;
           if (count >= 12) return 2;
-        } else if (levelName.includes('full')) {
+        } else if (classType === 'Full') {
           if (count >= 22) return 4;
           if (count >= 12) return 3;
         } else {
@@ -2736,7 +2843,7 @@
         <tr class="text-slate-700 font-bold uppercase text-[10px] sm:text-xs tracking-wider border-b">
           <th class="p-2.5 border-r border-slate-300 w-16 text-center sticky-col-1">Mã</th>
           <th class="p-2.5 border-r border-slate-300 w-80 sticky-col-2">Họ Và Tên Học Viên</th>
-          <th class="p-2.5 border-r border-slate-300 w-32 text-center">Cấp Độ Lớp</th>
+          <th class="p-2.5 border-r border-slate-300 w-32 text-center">Cấp Độ / Loại Lớp</th>
           <th class="p-2.5 border-r border-slate-300 w-24 text-center">Đã Học</th>
           <th class="p-2.5 border-r border-slate-300 w-28 text-center">Ngày ĐK</th>`;
       
@@ -2765,7 +2872,7 @@
         : '';
       tbody.innerHTML = masterMobileLayout ? '' : pagedList.map(s => {
         const globalIdx = studentsData.findIndex(st => st.id === s.id);
-        const warn = getWarningConfig(s.completedSessions, s.level);
+        const warn = getWarningConfig(s.completedSessions, s);
 
         let rowHtml = `
           <tr class="hover:bg-slate-50 border-b border-slate-200 transition-colors">
@@ -2783,6 +2890,7 @@
             </td>
             <td class="p-1.5 border-r border-slate-200 text-center">
               ${renderLevelSelectHtml(s.level, `updateStudentLevel(${globalIdx}, this.value)`)}
+              ${renderClassTypeSelectHtml(s, globalIdx)}
             </td>
             <td class="p-2 text-center border-r border-slate-200 font-bold ${warn.bg} ${warn.text} font-mono">
               ${s.completedSessions || 0} / 40
@@ -2827,7 +2935,7 @@
 
     function renderMasterMobileStudentCard(student) {
       const globalIdx = studentsData.findIndex(item => item.id === student.id);
-      const warning = getWarningConfig(student.completedSessions, student.level);
+      const warning = getWarningConfig(student.completedSessions, student);
       const sessions = Array.from({ length: 40 }, (_, sessionIdx) => {
         const value = student.sessions?.[sessionIdx] || '';
         const entry = parseSessionEntry(value);
@@ -2862,6 +2970,7 @@
             <label>
               <span>Lớp</span>
               ${renderLevelSelectHtml(student.level, `updateStudentLevel(${globalIdx}, this.value)`)}
+              ${renderClassTypeSelectHtml(student, globalIdx)}
             </label>
             <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</strong></div>
           </div>
@@ -2920,7 +3029,8 @@
             "STT": idx + 1,
             "Mã Học Viên": s.id,
             "Họ Và Tên": s.name,
-            "Cấp Độ / Loại Lớp": s.level || '',
+            "Cấp Độ": s.level || '',
+            "Loại Lớp": getStudentClassTypeValue(s),
             "Ngày Đăng Ký": formatDisplayDate(s.regDate),
             "Tổng Buổi Đã Học": s.completedSessions || 0,
             "Phụ Huynh": s.parentName || '',
@@ -2979,6 +3089,7 @@
         dob: String(student.dob || ''),
         gender: String(student.gender || ''),
         level: String(student.level || ''),
+        classType: String(student.classType || ''),
         regDate: String(student.regDate || ''),
         parentName: String(student.parentName || ''),
         parentPhone: String(student.parentPhone || student.phone || ''),
@@ -3021,6 +3132,7 @@
         dob: student.dob,
         gender: student.gender,
         level: student.level,
+        classType: student.classType,
         parentName: student.parentName,
         phone: student.parentPhone || student.phone,
         parentPhone: student.parentPhone || student.phone,
@@ -3054,10 +3166,14 @@
     }
 
     // Modal Form Học viên
-    function openAddStudentModal() {
-      const nextStudentId = generateNextStudentId();
-      document.getElementById('add_id').value = nextStudentId;
+    async function openAddStudentModal() {
+      const idInput = document.getElementById('add_id');
+      idInput.value = '';
+      idInput.readOnly = true;
+      idInput.placeholder = 'Đang tải mã học viên...';
       document.getElementById('add_name').value = '';
+      document.getElementById('add_level').value = '';
+      document.getElementById('add_class_type').value = '';
       setStudentDateInputValue('add_dob', '');
       const today = new Date();
       setStudentDateInputValue('add_regDate',
@@ -3073,6 +3189,17 @@
       document.getElementById('add_avatar_file').value = '';
       document.getElementById('upload-status').innerText = 'Chọn ảnh để tải lên tự động.';
       document.getElementById('modal-add-student').classList.remove('hidden');
+      try {
+        const result = await apiCall('getNextStudentId');
+        if (result?.status !== 'success' || !result.studentId) {
+          throw new Error(result?.message || 'Không nhận được mã học viên tiếp theo.');
+        }
+        idInput.value = result.studentId;
+        idInput.placeholder = 'Mã tự động tạo khi lưu';
+      } catch (error) {
+        idInput.placeholder = 'Mã tự động tạo khi lưu';
+        showToast(`Không tải được mã HV dự kiến: ${error.message}`, 'error');
+      }
     }
 
     async function handleAddStudentSubmit(e) {
@@ -3084,21 +3211,13 @@
       const regDate = document.getElementById('add_regDate').value.trim();
       if (!areStudentDatesValid(dob, regDate)) return;
 
-      let customId = document.getElementById('add_id').value.trim();
-      if (!customId) {
-        customId = generateNextStudentId();
-      }
-
-      if (studentsData.some(s => s.id === customId)) {
-        return alert("Mã học viên này đã tồn tại!");
-      }
-
       const newStudent = {
-        id: customId,
+        id: '',
         name: document.getElementById('add_name').value.trim(),
         dob: formatShortDate(dob),
         gender: document.getElementById('add_gender').value,
         level: document.getElementById('add_level').value,
+        classType: document.getElementById('add_class_type').value,
         regDate: formatShortDate(regDate),
         parentName: document.getElementById('add_parentName').value.trim(),
         parentPhone: document.getElementById('add_parentPhone').value.trim(),
@@ -3120,7 +3239,10 @@
           throw new Error(result?.message || 'Apps Script không xác nhận đã lưu học viên.');
         }
 
-        newStudent.id = String(result.studentId || newStudent.id).trim();
+        if (!result?.studentId) {
+          throw new Error('Máy chủ chưa trả về mã học viên đã cấp.');
+        }
+        newStudent.id = String(result.studentId).trim();
         studentsData.push(newStudent);
         closeModal('modal-add-student');
         updateAllViews();
@@ -3145,6 +3267,7 @@
       setStudentDateInputValue('edit_dob', student.dob);
       document.getElementById('edit_gender').value = student.gender || 'Nam';
       document.getElementById('edit_level').value = student.level || '';
+      document.getElementById('edit_class_type').value = student.classType || '';
       setStudentDateInputValue('edit_regDate', student.regDate);
       document.getElementById('edit_parentName').value = student.parentName || '';
       document.getElementById('edit_parentPhone').value = student.parentPhone || student.phone || '';
@@ -3174,6 +3297,7 @@
       student.dob = formatShortDate(dob);
       student.gender = document.getElementById('edit_gender').value;
       student.level = document.getElementById('edit_level').value;
+      student.classType = document.getElementById('edit_class_type').value;
       student.regDate = formatShortDate(regDate);
       student.parentName = document.getElementById('edit_parentName').value.trim();
       student.parentPhone = document.getElementById('edit_parentPhone').value.trim();
@@ -3188,13 +3312,15 @@
 
       try {
         const updates = { id: student.id };
-        ['name', 'dob', 'gender', 'level', 'regDate', 'parentName', 'parentPhone', 'address', 'feeStatus', 'note', 'avatar']
+        ['name', 'dob', 'gender', 'level', 'classType', 'regDate', 'parentName', 'parentPhone', 'address', 'feeStatus', 'note', 'avatar']
           .forEach(key => {
             if (student[key] !== previousStudent[key]) updates[key] = student[key];
           });
         await apiCall('updateStudentInfo', { student: updates });
         void refreshDataAfterMutation();
       } catch (err) {
+        Object.assign(student, previousStudent);
+        updateAllViews();
         showToast("✕ Lỗi đồng bộ Google Sheet", "error");
       }
     }
@@ -3246,7 +3372,7 @@
       }
 
       tbody.innerHTML = filteredStudents.map(({ student, idx }) => {
-        const warn = getWarningConfig(student.completedSessions, student.level);
+        const warn = getWarningConfig(student.completedSessions, student);
         return `
           <tr class="hover:bg-slate-50 border-b">
             <td class="p-3 text-center font-mono font-bold text-[#8B1515] border-r">${student.id}</td>
@@ -3263,7 +3389,10 @@
                 </div>
               </div>
             </td>
-            <td class="p-2 border-r text-center">${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`)}</td>
+            <td class="p-2 border-r text-center">
+              ${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`)}
+              ${renderClassTypeSelectHtml(student, idx)}
+            </td>
             <td class="p-3 border-r text-center font-mono font-bold ${warn.bg} ${warn.text}">${student.completedSessions || 0} / 40</td>
             <td class="p-2 border-r">${generateAssistantCheckboxes(student, idx)}</td>
             <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</td>
@@ -3356,7 +3485,7 @@
 
       container.innerHTML = paged.map(s => {
         const globalIdx = studentsData.findIndex(st => st.id === s.id);
-        const warn = getWarningConfig(s.completedSessions, s.level);
+        const warn = getWarningConfig(s.completedSessions, s);
         return `
           <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3 relative overflow-hidden flex flex-col justify-between">
             <div class="flex items-start justify-between gap-3 border-b pb-3">
@@ -3367,7 +3496,8 @@
                 <div>
                   <span class="text-[10px] font-mono font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${s.id}</span>
                   <h3 class="font-bold text-slate-800 text-sm mt-0.5">${s.name}</h3>
-                  <p class="text-[11px] text-slate-500 font-medium">Lớp: <strong class="text-slate-700">${s.level || 'Chưa xếp'}</strong></p>
+                  <p class="text-[11px] text-slate-500 font-medium">Cấp độ: <strong class="text-slate-700">${escapeHtml(s.level || 'Chưa xếp')}</strong></p>
+                  <p class="text-[11px] text-slate-500 font-medium">Loại lớp: <strong class="text-slate-700">${escapeHtml(getStudentClassTypeValue(s) || 'Chưa chọn')}</strong></p>
                 </div>
               </div>
             </div>
@@ -3413,17 +3543,17 @@
           return !searchKey || searchableText.includes(searchKey);
         })
         .sort((a, b) => {
-          const priorityDifference = getProgressWarningPriority(b.completedSessions || 0, b.level)
-            - getProgressWarningPriority(a.completedSessions || 0, a.level);
+          const priorityDifference = getProgressWarningPriority(b.completedSessions || 0, b)
+            - getProgressWarningPriority(a.completedSessions || 0, a);
           return priorityDifference || studentsData.indexOf(a) - studentsData.indexOf(b);
         });
 
       const countEl = document.getElementById('teacher-student-count');
       if (countEl) countEl.innerText = assignedStudents.length;
       const renewalCount = document.getElementById('teacher-renewal-count');
-      if (renewalCount) renewalCount.innerText = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student.level) === 3).length;
+      if (renewalCount) renewalCount.innerText = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student) === 3).length;
       const careCount = document.getElementById('teacher-care-count');
-      if (careCount) careCount.innerText = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student.level) === 2).length;
+      if (careCount) careCount.innerText = assignedStudents.filter(student => getProgressWarningPriority(student.completedSessions || 0, student) === 2).length;
 
       if (!myStudents.length) {
         container.innerHTML = `<div class="col-span-full p-8 text-center text-slate-400 bg-white rounded-2xl border">Không có học viên nào thuộc lớp phụ trách.</div>`;
@@ -3432,8 +3562,8 @@
 
       container.innerHTML = myStudents.map(s => {
         const globalIdx = studentsData.findIndex(st => st.id === s.id);
-        const warn = getWarningConfig(s.completedSessions, s.level);
-        const priority = getProgressWarningPriority(s.completedSessions || 0, s.level);
+        const warn = getWarningConfig(s.completedSessions, s);
+        const priority = getProgressWarningPriority(s.completedSessions || 0, s);
         const warningLabel = priority === 3
           ? '<span class="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">Cần gia hạn</span>'
           : priority === 2
@@ -3454,7 +3584,7 @@
                 <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${s.name}" class="w-10 h-10 rounded-full object-cover border">
                 <div>
                   <h3 class="font-bold text-slate-800 text-sm">${s.name}</h3>
-                  <p class="text-[11px] text-slate-400 font-mono">${s.id} - ${s.level}</p>
+                  <p class="text-[11px] text-slate-400 font-mono">${s.id} - ${escapeHtml(getStudentClassLabel(s))}</p>
                 </div>
               </div>
               <div class="flex flex-col items-end gap-1">
@@ -3505,7 +3635,7 @@
 
       const students = studentsData
         .filter(student => normalizeAssistants(student.assistants).includes(currentUserName)
-          && getProgressWarningPriority(student.completedSessions || 0, student.level) === priority)
+          && getProgressWarningPriority(student.completedSessions || 0, student) === priority)
         .sort((left, right) => (Number(right.completedSessions) || 0) - (Number(left.completedSessions) || 0)
           || String(left.name || '').localeCompare(String(right.name || ''), 'vi'));
       const isRenewal = priority === 3;
@@ -3521,7 +3651,7 @@
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
               <h4 class="font-bold text-sm text-slate-800">${escapeHtml(student.name || 'Chưa có tên')}</h4>
-              <p class="mt-1 text-[11px] text-slate-500">Mã: ${studentId || '—'} · Lớp: ${escapeHtml(student.level || 'Chưa xếp lớp')}</p>
+              <p class="mt-1 text-[11px] text-slate-500">Mã: ${studentId || '—'} · ${escapeHtml(getStudentClassLabel(student))}</p>
               <p class="mt-1 text-xs font-semibold ${isRenewal ? 'text-red-700' : 'text-amber-800'}">${Number(student.completedSessions) || 0} buổi đã học · ${isRenewal ? 'Cần gia hạn' : 'Cần chăm sóc'}</p>
               <p class="mt-1 text-[11px] text-slate-600">Phụ huynh: ${escapeHtml(student.parentName || 'Chưa cập nhật')}${phone ? ` · ${escapeHtml(phone)}` : ''}</p>
             </div>
@@ -3592,7 +3722,7 @@
       const completedCount = sessions.filter(hasRecordedAttendance).length;
 
       document.getElementById('teacher-detail-student-name').textContent = student.name || 'Học viên';
-      document.getElementById('teacher-detail-student-level').textContent = `Mã: ${student.id || '---'} · Lớp: ${student.level || 'Chưa xếp lớp'}`;
+      document.getElementById('teacher-detail-student-level').textContent = `Mã: ${student.id || '---'} · ${getStudentClassLabel(student)}`;
       document.getElementById('teacher-detail-registration-date').textContent = formatDisplayDate(student.regDate) || 'Chưa cập nhật';
       document.getElementById('teacher-detail-session-count').textContent = `${completedCount} / 40 buổi`;
 
@@ -3601,25 +3731,28 @@
       sessions.forEach((value, index) => {
         const entry = parseSessionEntry(value);
         const attendedDate = getSessionDisplayDate(value);
-        const sessionCard = document.createElement('button');
-        sessionCard.type = 'button';
-        sessionCard.onclick = () => openSessionEditor(studentsData.findIndex(item => item.id === student.id), index);
-        sessionCard.className = `text-left ${hasRecordedAttendance(value)
-          ? 'rounded-lg border border-emerald-200 bg-emerald-50 p-2'
-          : 'rounded-lg border border-slate-200 bg-white p-2'} hover:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500`;
+        const hasAttended = hasRecordedAttendance(value);
+        const sessionCard = document.createElement(hasAttended ? 'button' : 'div');
+        if (hasAttended) {
+          sessionCard.type = 'button';
+          sessionCard.onclick = () => openSessionEditor(studentsData.findIndex(item => item.id === student.id), index);
+        }
+        sessionCard.className = `text-left ${hasAttended
+          ? 'rounded border border-emerald-200 bg-emerald-50 px-1 py-0.5'
+          : 'rounded border border-slate-200 bg-white px-1 py-0.5'} min-w-0 overflow-hidden hover:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500`;
 
         const sessionNumber = document.createElement('p');
-        sessionNumber.className = 'text-[10px] font-bold text-slate-500';
-        sessionNumber.textContent = `Buổi ${index + 1}`;
+        sessionNumber.className = 'text-[8px] font-bold leading-none text-slate-500';
+        sessionNumber.textContent = `B${index + 1}`;
 
         const sessionDate = document.createElement('p');
-        sessionDate.className = `mt-1 text-xs font-semibold ${hasRecordedAttendance(value) ? 'text-emerald-800' : 'text-slate-400'}`;
+        sessionDate.className = `mt-0.5 text-[8px] font-semibold leading-none whitespace-nowrap ${hasAttended ? 'text-emerald-800' : 'text-slate-400'}`;
         sessionDate.textContent = attendedDate ? (normalizeAttendanceDate(attendedDate) || attendedDate) : 'Chưa học';
 
         sessionCard.append(sessionNumber, sessionDate);
         if (entry.note) {
           const note = document.createElement('p');
-          note.className = 'mt-1 truncate text-[10px] text-amber-800';
+          note.className = 'mt-0.5 truncate text-[8px] leading-none text-amber-800';
           note.textContent = entry.note;
           note.insertAdjacentHTML('afterbegin', `${renderUiIcon('note')} `);
           note.title = entry.note;
@@ -3688,7 +3821,7 @@
               <img src="${getAvatarDisplayUrl(student.avatar)}" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${student.name || 'học viên'}" class="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0">
               <div class="min-w-0 flex-1">
                 <h3 class="font-bold text-slate-800 truncate">${student.name || 'Chưa có tên'}</h3>
-                <p class="text-xs text-slate-500">${student.id || 'Chưa có mã'} · ${student.level || 'Chưa xếp lớp'}</p>
+                <p class="text-xs text-slate-500">${student.id || 'Chưa có mã'} · ${escapeHtml(getStudentClassLabel(student))}</p>
               </div>
               <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${isAttended ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${student.completedSessions || 0}/40 buổi</span>
             </div>
@@ -3771,7 +3904,7 @@
             <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${s.name}" class="w-10 h-10 rounded-full object-cover border">
             <div>
               <h4 class="font-bold text-slate-800 text-sm">${s.name}</h4>
-              <p class="text-[11px] text-slate-400">${s.id} - ${s.level}</p>
+              <p class="text-[11px] text-slate-400">${s.id} - ${escapeHtml(getStudentClassLabel(s))}</p>
             </div>
           </div>
           <span class="px-2.5 py-1 bg-emerald-100 text-emerald-800 font-bold rounded-xl text-xs font-mono">Đã có mặt</span>
@@ -3785,7 +3918,7 @@
 
       document.getElementById('card-student-id').innerText = student.id;
       document.getElementById('card-student-name').innerText = student.name;
-      document.getElementById('card-student-level').innerText = student.level || 'Chưa xếp lớp';
+      document.getElementById('card-student-level').innerText = getStudentClassLabel(student);
       document.getElementById('card-student-parent').innerText = student.parentName || '---';
       setAvatarImage(document.getElementById('card-student-avatar'), student.avatar);
       document.getElementById('card-student-sessions').innerText = `${student.completedSessions || 0} / 40 buổi`;
@@ -3856,7 +3989,8 @@
       const input = document.getElementById('new_level_name_input');
       const val = input.value.trim();
       if (!val) return;
-      if (getAllLevels().includes(val)) return alert("Loại lớp này đã tồn tại!");
+      if (getStudentClassTypeValue(val)) return alert("Combo, Thường và Full được chọn riêng ở trường Loại lớp.");
+      if (getAllLevels().includes(val)) return alert("Cấp độ này đã tồn tại!");
 
       try {
         await apiCall('addLevel', { level: val });
@@ -3865,14 +3999,14 @@
         input.value = '';
         updateAllViews();
         void refreshDataAfterMutation();
-        showToast(`Đã thêm loại lớp "${val}"`);
+        showToast(`Đã thêm cấp độ "${val}"`);
       } catch (err) {
         showToast(`✕ Không thể lưu cấp độ lên Sheet: ${err.message}`, 'error');
       }
     }
 
     async function removeCustomLevel(lvlName) {
-      const confirmOk = await showConfirmModal(`Xóa loại lớp "${lvlName}" khỏi danh sách?`);
+      const confirmOk = await showConfirmModal(`Xóa cấp độ "${lvlName}" khỏi danh sách?`);
       if (!confirmOk) return;
 
       try {
@@ -4136,42 +4270,22 @@
       if (['teacher', 'manager'].includes(role)) loadTeacherTrackerTasks();
     }
 
-    function logout() {
+    async function logout() {
       const token = sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN');
-      if (token) {
-        void apiCall('logout', { token }).catch(error => {
-          console.warn('Không thể thu hồi phiên đăng nhập trên máy chủ:', error);
-        });
-      }
       if (dataRefreshTimer) {
         clearTimeout(dataRefreshTimer);
         dataRefreshTimer = null;
       }
+      if (token) {
+        try {
+          await apiCall('logout', { token });
+        } catch (error) {
+          console.warn('Không thể thu hồi phiên đăng nhập trên máy chủ:', error);
+        }
+      }
       sessionStorage.clear();
-      studentsData = [];
-      inactiveStudentsData = [];
-      assistantTeachers = [];
-      customLevelsList = [];
-      trackerManagerName = '';
-      trackerManagerLoaded = false;
-      studentDataLoadSucceeded = false;
-      studentDataLoadComplete = false;
       saveAllDataToLocalStorage();
-      updateAllViews();
-      document.querySelectorAll('div[id^="modal-"]:not(.hidden)').forEach(dialog => closeModal(dialog.id));
-      document.getElementById('notification-center-dialog')?.close();
-      document.querySelectorAll('main section[id^="page-"]').forEach(page => page.classList.add('hidden'));
-      document.getElementById('app-container')?.classList.add('hidden');
-      document.getElementById('screen-login')?.classList.remove('hidden');
-      document.getElementById('login-pwd-director').value = '';
-      document.getElementById('login-pwd-teacher').value = '';
-      document.getElementById('login-error-msg').classList.add('hidden');
-      currentUserRole = null;
-      currentUserName = '';
-      teacherTrackerTasks = [];
-      teacherLoginSummaryPending = false;
-      birthdayNotificationShown = false;
-      updateTrackerNavigation();
+      window.location.reload();
     }
 
     function restoreSession() {

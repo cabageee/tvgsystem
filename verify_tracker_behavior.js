@@ -466,6 +466,14 @@ assert.throws(
   /Chỉ Giám đốc/,
   'Teachers must not edit student profile data.'
 );
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(
+    { name: 'Manager', role: 'manager' },
+    'updateStudentInfo',
+    { student: { id: 'HV001', classType: 'Combo' } }
+  ),
+  'Managers must be able to switch a student class type.'
+);
 const originalTeacherAccessCheck = context.trackerTeacherCanAccessStudent_;
 context.trackerTeacherCanAccessStudent_ = (_actor, studentId) => studentId === 'HV001';
 assert.doesNotThrow(
@@ -497,19 +505,40 @@ assert.strictEqual(context.canAddStudent_({ role: 'viewer' }), false);
 assert.strictEqual(context.canAddStudent_(null), false);
 let createdStudentRow;
 let createdAttendanceRow;
+const apiStudentHeader = Array.from({ length: 13 }, (_value, index) => index ? `Column ${index + 1}` : 'ID');
+const apiStudentRow = ['HV001', 'Existing student', '', '', 'L1', '', '', '', '', '', '', '', 'An'];
 const apiAddStudentSheet = {
+  getLastColumn: () => 13,
+  getMaxColumns: () => 26,
   getLastRow: () => 2,
-  getDataRange: () => ({ getValues: () => [['ID'], ['HV001']] }),
-  getRange: () => ({ getValues: () => [['HV001']] }),
+  getDataRange: () => ({ getValues: () => [apiStudentHeader, apiStudentRow] }),
+  getRange: (row, column, numRows, numColumns) => ({
+    getValues: () => [apiStudentHeader, apiStudentRow].slice(row - 1, row - 1 + (numRows || 1))
+      .map(values => values.slice(column - 1, column - 1 + (numColumns || 1))),
+    setValue(value) { apiStudentHeader[column - 1] = value; }
+  }),
   appendRow(row) { createdStudentRow = row; }
+};
+const apiInactiveHeader = Array.from({ length: 14 }, (_value, index) => index ? `Column ${index + 1}` : 'ID');
+const apiAddInactiveSheet = {
+  getLastColumn: () => 14,
+  getMaxColumns: () => 26,
+  getDataRange: () => ({ getValues: () => [apiInactiveHeader] }),
+  getRange: (row, column, numRows, numColumns) => ({
+    getValues: () => [apiInactiveHeader].slice(row - 1, row - 1 + (numRows || 1))
+      .map(values => values.slice(column - 1, column - 1 + (numColumns || 1))),
+    setValue(value) { apiInactiveHeader[column - 1] = value; }
+  })
 };
 const apiAddAttendanceSheet = {
   getDataRange: () => ({ getValues: () => [['ID']] }),
   appendRow(row) { createdAttendanceRow = row; }
 };
-context.requireSheet_ = name => name === 'ThongTinHocSinh'
-  ? apiAddStudentSheet
-  : apiAddAttendanceSheet;
+context.requireSheet_ = name => ({
+  ThongTinHocSinh: apiAddStudentSheet,
+  HocVienNghiHoc: apiAddInactiveSheet,
+  DiemDanh: apiAddAttendanceSheet
+}[name]);
 context.trackerActor_ = token => {
   if (token === 'valid-token') return { name: 'An', role: 'teacher' };
   if (token === 'manager-token') return { name: 'Manager', role: 'manager' };
@@ -519,25 +548,38 @@ context.trackerActor_ = token => {
 const addedStudentApiResult = context.handleApiAction({
   action: 'addStudent',
   token: 'valid-token',
-  student: { id: 'HV002', name: 'Học viên kiểm tra', assistants: ['Người khác'] }
+  student: { id: 'HV900', name: 'Học viên kiểm tra', level: 'Little Fox L1', classType: 'Combo', assistants: ['Người khác'] }
 });
 assert.strictEqual(addedStudentApiResult.status, 'success', 'Teachers must be allowed to add students through the API.');
+assert.strictEqual(addedStudentApiResult.studentId, 'HV002', 'Student IDs must be assigned sequentially by the backend, ignoring client IDs.');
+assert.strictEqual(createdStudentRow[0], 'HV002');
+assert.strictEqual(createdStudentRow[4], 'Little Fox L1');
+assert.strictEqual(createdStudentRow[13], 'Combo', 'The academic level and class type must be stored separately.');
 assert.strictEqual(createdStudentRow[12], 'An', 'A teacher-created student must be assigned to that teacher, ignoring client-supplied assistants.');
 assert.strictEqual(createdAttendanceRow[0], 'HV002', 'Adding a student through the API must create its attendance row.');
 const addedManagerStudent = context.handleApiAction({
   action: 'addStudent',
   token: 'manager-token',
-  student: { id: 'HV003', name: 'Học viên của Manager', assistants: ['Người khác'] }
+  student: { id: 'HV900', name: 'Học viên của Manager', classType: 'Full', assistants: ['Người khác'] }
 });
 assert.strictEqual(addedManagerStudent.status, 'success', 'Managers must be allowed to add students.');
+assert.strictEqual(addedManagerStudent.studentId, 'HV003');
 assert.strictEqual(createdStudentRow[12], 'Manager', 'A manager-created student must be assigned to that manager.');
+assert.strictEqual(createdStudentRow[13], 'Full');
 const addedDirectorStudent = context.handleApiAction({
   action: 'addStudent',
   token: 'director-token',
-  student: { id: 'HV004', name: 'Học viên của Giám đốc', assistants: ['An', 'Manager'] }
+  student: { id: 'HV900', name: 'Học viên của Giám đốc', classType: 'Thường', assistants: ['An', 'Manager'] }
 });
 assert.strictEqual(addedDirectorStudent.status, 'success', 'Directors must be allowed to add students.');
+assert.strictEqual(addedDirectorStudent.studentId, 'HV004');
 assert.strictEqual(createdStudentRow[12], 'An, Manager', 'Directors must retain their selected assistant assignments.');
+assert.strictEqual(createdStudentRow[13], 'Thường');
+const nextStudentIdPreview = context.handleApiAction({
+  action: 'getNextStudentId',
+  token: 'manager-token'
+});
+assert.strictEqual(nextStudentIdPreview.studentId, 'HV005', 'The ID preview must use the backend sequence.');
 context.requireSheet_ = originalApiAddRequireSheet;
 context.trackerActor_ = originalApiAddTrackerActor;
 
@@ -551,11 +593,33 @@ function makeSheet(rows) {
     getLastRow() {
       return this.rows.length;
     },
+    getLastColumn() {
+      return this.rows.reduce((max, row) => Math.max(max, row.length), 0);
+    },
+    getMaxColumns() {
+      return Math.max(26, this.getLastColumn());
+    },
+    insertColumnsAfter() {},
     getRange(row, column, numRows, numColumns) {
       return {
         getValue: () => this.rows[row - 1][column - 1],
+        setValue: value => {
+          while (this.rows[row - 1].length < column) this.rows[row - 1].push('');
+          this.rows[row - 1][column - 1] = value;
+        },
         getValues: () => this.rows.slice(row - 1, row - 1 + (numRows || 1))
-          .map(values => values.slice(column - 1, column - 1 + (numColumns || 1)))
+          .map(values => Array.from(
+            { length: numColumns || Math.max(values.length - column + 1, 1) },
+            (_value, index) => values[column - 1 + index] || ''
+          )),
+        setValues: values => values.forEach((newRow, rowIndex) => {
+          while (this.rows[row - 1 + rowIndex].length < column + newRow.length - 1) {
+            this.rows[row - 1 + rowIndex].push('');
+          }
+          newRow.forEach((value, columnIndex) => {
+            this.rows[row - 1 + rowIndex][column - 1 + columnIndex] = value;
+          });
+        })
       };
     },
     appendRow(row) {
@@ -570,6 +634,178 @@ function makeSheet(rows) {
     }
   };
 }
+
+const classTypeHeaders = Array.from({ length: 14 }, (_value, index) => `Column ${index + 1}`);
+classTypeHeaders[0] = 'ID';
+classTypeHeaders[4] = 'Cấp độ';
+classTypeHeaders[13] = 'Loại lớp';
+const classTypeDataSheet = makeSheet([
+  classTypeHeaders,
+  ['HV100', 'Combo legacy', '', '', 'Combo', '', '', '', '', '', '', '', 'An', ''],
+  ['HV101', 'Separate fields', '', '', 'Little Fox L1', '', '', '', '', '', '', '', 'An', 'Full']
+]);
+const classTypeReadResult = context.readStudents(classTypeDataSheet, makeSheet([['ID']]));
+assert.strictEqual(classTypeReadResult[0].level, '', 'Legacy class-type values must not appear as academic levels.');
+assert.strictEqual(classTypeReadResult[0].classType, 'Combo', 'Legacy Combo values must remain usable as class types.');
+assert.strictEqual(classTypeReadResult[1].level, 'Little Fox L1');
+assert.strictEqual(classTypeReadResult[1].classType, 'Full', 'New class type values must be read from their separate column.');
+
+const classTypeUpdateSheet = makeSheet([
+  classTypeHeaders.slice(),
+  ['HV102', 'Legacy type', '', '', 'Combo', '', '', '', '', '', '', '', 'An', '']
+]);
+context.requireSheet_ = () => classTypeUpdateSheet;
+assert.strictEqual(context.updateStudentInfo({ id: 'HV102', classType: 'Full' }).status, 'success');
+assert.strictEqual(classTypeUpdateSheet.rows[1][4], '', 'Saving a legacy class type must clear it from the academic-level cell.');
+assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Saving a class type must write to its dedicated column.');
+assert.strictEqual(context.updateLevel('HV102', 'Little Fox L2').status, 'success');
+assert.strictEqual(classTypeUpdateSheet.rows[1][4], 'Little Fox L2');
+assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Changing the academic level must preserve the class type.');
+assert.strictEqual(context.updateStudentInfo({ id: 'HV102', classType: 'Thường' }).status, 'success');
+assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Thường', 'A student class type must be switchable from Full to Thường.');
+
+const migrationSheetMap = {};
+const makeMigrationSheet = (name, rows) => {
+  const sheet = makeSheet(rows);
+  sheet.name = name;
+  sheet.getName = () => sheet.name;
+  sheet.setName = nextName => {
+    delete migrationSheetMap[sheet.name];
+    sheet.name = nextName;
+    migrationSheetMap[nextName] = sheet;
+    return sheet;
+  };
+  sheet.getRange = (row, column, numRows, numColumns) => ({
+    getValues: () => sheet.rows.slice(row - 1, row - 1 + (numRows || 1))
+      .map(values => values.slice(column - 1, column - 1 + (numColumns || 1))),
+    setValues: values => values.forEach((newRow, rowIndex) => {
+      sheet.rows[row - 1 + rowIndex][column - 1] = newRow[0];
+    })
+  });
+  sheet.copyTo = () => makeMigrationSheet(`${name} Copy`, sheet.rows.map(row => row.slice()));
+  migrationSheetMap[name] = sheet;
+  return sheet;
+};
+const migrationSpreadsheet = {
+  getSheetByName: name => migrationSheetMap[name] || null,
+  getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'
+};
+const migrationSheets = {
+  ThongTinHocSinh: makeMigrationSheet('ThongTinHocSinh', [
+    ['ID', 'Name'],
+    ['old-student-a', 'A'],
+    ['HV404', 'B']
+  ]),
+  HocVienNghiHoc: makeMigrationSheet('HocVienNghiHoc', [
+    ['ID', 'Name'],
+    ['old-inactive-c', 'C']
+  ]),
+  DiemDanh: makeMigrationSheet('DiemDanh', [
+    ['ID', 'Name'],
+    ['HV404', 'B', 'date', 'attendance-b'],
+    ['old-inactive-c', 'C', 'date', 'attendance-c'],
+    ['old-student-a', 'A', 'date', 'attendance-a']
+  ])
+};
+const originalMigrationGetSpreadsheet = context.getSpreadsheet;
+const originalMigrationRequireSheet = context.requireSheet_;
+context.getSpreadsheet = () => migrationSpreadsheet;
+context.requireSheet_ = name => migrationSheets[name];
+const migrationResult = context.renumberStudentIdsOnce();
+assert.strictEqual(migrationResult.status, 'success');
+assert.strictEqual(migrationResult.count, 3);
+assert.deepStrictEqual(migrationSheets.ThongTinHocSinh.rows.slice(1).map(row => row[0]), ['HV001', 'HV002']);
+assert.deepStrictEqual(migrationSheets.HocVienNghiHoc.rows.slice(1).map(row => row[0]), ['HV003']);
+assert.deepStrictEqual(migrationSheets.DiemDanh.rows.slice(1).map(row => row[0]), ['HV002', 'HV003', 'HV001']);
+assert.strictEqual(context.generateNextStudentId(
+  migrationSheets.ThongTinHocSinh,
+  migrationSheets.HocVienNghiHoc
+), 'HV004', 'The next student ID must continue after the one-time renumbering.');
+assert.strictEqual(migrationResult.backups.length, 3, 'All source sheets must be backed up before renumbering.');
+assert.throws(
+  () => context.renumberStudentIdsOnce(),
+  /chỉ được chạy một lần/,
+  'The renumbering migration must reject a second run.'
+);
+context.getSpreadsheet = originalMigrationGetSpreadsheet;
+context.requireSheet_ = originalMigrationRequireSheet;
+
+const attendancePermissionSheets = {
+  ThongTinHocSinh: makeSheet([
+    ['ID', 'Name', '', '', '', '', '', '', '', '', '', '', 'Assistants'],
+    ['HV001', 'A', '', '', '', '', '', '', '', '', '', '', 'Manager, An']
+  ]),
+  DiemDanh: makeSheet([
+    ['ID', 'Name', 'Registration', 'Session 1'],
+    ['HV001', 'A', '', '2026-05-01\n[GHI CHÚ]\nGhi chú cũ']
+  ])
+};
+let savedAttendanceValue = '';
+attendancePermissionSheets.DiemDanh.getRange = (row, column) => ({
+  setValue(value) {
+    savedAttendanceValue = value;
+    attendancePermissionSheets.DiemDanh.rows[row - 1][column - 1] = value;
+  }
+});
+const originalAttendanceGetSpreadsheet = context.getSpreadsheet;
+context.getSpreadsheet = () => ({
+  getSheetByName: name => attendancePermissionSheets[name]
+});
+context.requireSheet_ = name => attendancePermissionSheets[name];
+const managerActor = { role: 'manager', name: 'Manager' };
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'update_assistants', {}),
+  'Managers must be able to access assistant assignments.'
+);
+assert.throws(
+  () => context.authorizeLegacyApiAction_({ role: 'teacher', name: 'An' }, 'update_assistants', {}),
+  /Chỉ Giám đốc/,
+  'Assistant assignment management must remain unavailable to regular teachers.'
+);
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'updateAttendance', { studentId: 'HV001' }),
+  'Managers must be able to edit sessions for students assigned to them.'
+);
+const teacherActor = { role: 'teacher', name: 'An' };
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(teacherActor, 'updateAttendance', { studentId: 'HV001' }),
+  'Assigned teachers must be able to edit attendance.'
+);
+context.updateAttendance(
+  'HV001',
+  1,
+  '2099-12-31\n[GHI CHÚ]\nGhi chú mới',
+  managerActor
+);
+assert.strictEqual(
+  savedAttendanceValue,
+  '2026-05-01\n[GHI CHÚ]\nGhi chú mới',
+  'Managers may edit a session note but must not change its attendance date.'
+);
+context.updateAttendance(
+  'HV001',
+  1,
+  '2099-12-31\n[GHI CHÚ]\nGhi chú trợ giảng',
+  teacherActor
+);
+assert.strictEqual(
+  savedAttendanceValue,
+  '2099-12-31\n[GHI CHÚ]\nGhi chú trợ giảng',
+  'Assigned teachers must be able to change attendance dates.'
+);
+context.updateAttendance(
+  'HV001',
+  1,
+  '2099-12-31\n[GHI CHÚ]\nGhi chú giám đốc',
+  { role: 'director' }
+);
+assert.strictEqual(
+  savedAttendanceValue,
+  '2099-12-31\n[GHI CHÚ]\nGhi chú giám đốc',
+  'Directors must retain the ability to change attendance dates.'
+);
+context.getSpreadsheet = originalAttendanceGetSpreadsheet;
+
 const activeStudent = ['HV001', 'A', '2000-01-01', 'F', 'L1', '2026-01-01', 'P', '0900', 'Address', 'Đã đóng', 'Note', 'Avatar', 'An'];
 const moveSheets = {
   ThongTinHocSinh: makeSheet([['ID'], activeStudent]),
@@ -587,8 +823,11 @@ assert.strictEqual(moveSheets.ThongTinHocSinh.rows.filter(row => row[0] === 'HV0
 assert.strictEqual(moveSheets.DiemDanh.rows.filter(row => row[0] === 'HV001').length, 1);
 assert.strictEqual(moveSheets.HocVienNghiHoc.rows.length, 1);
 
+const activeStudentHeader = Array.from({ length: 14 }, (_value, index) => `Column ${index + 1}`);
+activeStudentHeader[0] = 'ID';
+activeStudentHeader[13] = 'Loại lớp';
 const moveSuccessSheets = {
-  ThongTinHocSinh: makeSheet([['ID'], ['HV003', 'C', '2002-03-04', 'M', 'L2', '2026-02-01', 'PH C', '0912', 'Dia chi C', 'Đã đóng', 'Ghi chu C', 'Avatar C', 'An,Binh']]),
+  ThongTinHocSinh: makeSheet([activeStudentHeader, ['HV003', 'C', '2002-03-04', 'M', 'L2', '2026-02-01', 'PH C', '0912', 'Dia chi C', 'Đã đóng', 'Ghi chu C', 'Avatar C', 'An,Binh', 'Combo']]),
   DiemDanh: makeSheet([['ID'], ['HV003', 'C', '2026-02-01', ...Array(40).fill('')]]),
   HocVienNghiHoc: makeSheet([['ID']])
 };
@@ -598,6 +837,7 @@ const inactiveRow = moveSuccessSheets.HocVienNghiHoc.rows[1];
 assert.strictEqual(inactiveRow[8], 'Đã đóng', 'Inactive sheet must preserve fee status in the correct column.');
 assert.strictEqual(inactiveRow[9], 'Dia chi C', 'Inactive sheet must preserve address in the correct column.');
 assert.strictEqual(inactiveRow[13], 'Nghỉ do chuyển nhà', 'Inactive sheet must preserve the inactive reason.');
+assert.strictEqual(inactiveRow[14], 'Combo', 'Moving a student inactive must preserve the class type separately.');
 assert.strictEqual(moveSuccessSheets.DiemDanh.rows.filter(row => row[0] === 'HV003').length, 1, 'Moving a student inactive must preserve the attendance row.');
 
 const restoreSheets = {
@@ -617,11 +857,14 @@ assert.strictEqual(restoreSheets.DiemDanh.rows.filter(row => row[0] === 'HV002')
 assert.strictEqual(restoreSheets.HocVienNghiHoc.rows.filter(row => row[0] === 'HV002').length, 1);
 
 const restoreSuccessSheets = {
-  ThongTinHocSinh: makeSheet([['ID']]),
+  ThongTinHocSinh: makeSheet([activeStudentHeader]),
   DiemDanh: makeSheet([['ID'], ['HV004', 'D', '2026-01-01', '07/01/2026', ...Array(39).fill('')]]),
-  HocVienNghiHoc: makeSheet([['ID'], [
+  HocVienNghiHoc: makeSheet([[
+    'ID', 'Name', 'DOB', 'Gender', 'Level', 'Registration', 'Parent', 'Phone',
+    'Fee', 'Address', 'Note', 'Avatar', 'Assistants', 'Inactive reason', 'Loại lớp'
+  ], [
     'HV004', 'D', '2001-01-01', 'F', 'L3', '2026-01-01',
-    'PH D', '0988', 'Đã đóng', 'Dia chi D', 'Ghi chu D', 'Avatar D', 'An', 'Ly do'
+    'PH D', '0988', 'Đã đóng', 'Dia chi D', 'Ghi chu D', 'Avatar D', 'An', 'Ly do', 'Full'
   ]])
 };
 context.requireSheet_ = name => restoreSuccessSheets[name];
@@ -631,6 +874,7 @@ assert.strictEqual(restoredRow[1], 'D');
 assert.strictEqual(restoredRow[8], 'Dia chi D');
 assert.strictEqual(restoredRow[9], 'Đã đóng');
 assert.strictEqual(restoredRow[12], 'An');
+assert.strictEqual(restoredRow[13], 'Full', 'Restoring a student must preserve the class type separately.');
 assert.strictEqual(restoreSuccessSheets.DiemDanh.rows.length, 2, 'Restoring a student must reuse the preserved attendance row.');
 assert.strictEqual(restoreSuccessSheets.DiemDanh.rows[1][3], '07/01/2026', 'Restoring a student must preserve attendance data.');
 assert.strictEqual(restoreSuccessSheets.HocVienNghiHoc.rows.some(row => row[0] === 'HV004'), false);

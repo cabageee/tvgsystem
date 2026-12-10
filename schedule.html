@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Thiên Vy Global | Lịch học theo ca</title>
+  <meta name="theme-color" content="#8B1515">
+  <link rel="icon" type="image/png" data-tvg-brand-favicon>
+  <link rel="stylesheet" href="tailwind.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="assets/fontawesome/css/all.min.css">
+  <style>
+    .schedule-header { background: #8b1515; }
+    .schedule-shell { max-width: 1180px; }
+    .schedule-table { border-collapse: separate; border-spacing: 0; min-width: 680px; }
+    .schedule-table th { background: #fff8f0; color: #7f1d1d; }
+    .schedule-table th, .schedule-table td { border-bottom: 1px solid #e8edf3; padding: 12px 14px; text-align: left; }
+    .schedule-table tbody tr:last-child td { border-bottom: 0; }
+    .schedule-modal-backdrop { background: rgba(15, 23, 42, .62); }
+    .schedule-week-grid { grid-template-columns: repeat(7, minmax(130px, 1fr)); }
+    .schedule-week-card { min-height: 150px; }
+    .schedule-inline-input { width: 100%; min-width: 92px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 7px 8px; font-size: 12px; }
+    .schedule-inline-input:focus { border-color: #8b1515; outline: 2px solid rgba(139,21,21,.12); }
+    @media (max-width: 639px) {
+      .schedule-table th, .schedule-table td { padding: 10px 11px; }
+    }
+  </style>
+
+
+
+
+
+
+
+
+
+
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800 font-sans">
+  <main id="schedule-login" class="min-h-screen flex items-center justify-center p-4">
+    <section class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+      <div class="schedule-header p-6 text-center text-white">
+        <img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-tvg-brand-logo alt="Thiên Vy Global" class="mx-auto mb-3 h-16 w-16 rounded-full border-2 border-amber-300/60 bg-white object-cover">
+        <h1 class="text-xl font-extrabold tracking-wide">THIÊN VY GLOBAL</h1>
+        <p class="mt-1 text-xs text-amber-100">Lịch học theo ca</p>
+      </div>
+      <form id="schedule-login-form" class="space-y-4 p-5 sm:p-6">
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-600">
+          Tài khoản
+          <select id="schedule-login-user" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-normal normal-case" required>
+            <option value="director">Giám đốc</option>
+          </select>
+        </label>
+        <label class="block text-xs font-bold uppercase tracking-wide text-slate-600">
+          Mật khẩu
+          <input id="schedule-login-password" type="password" autocomplete="current-password" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm font-normal normal-case" required>
+        </label>
+        <p id="schedule-login-error" class="hidden rounded-lg border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-700" role="alert"></p>
+        <button id="schedule-login-submit" type="submit" class="w-full rounded-lg bg-[#8B1515] px-4 py-2.5 text-sm font-bold text-white hover:bg-red-900 disabled:opacity-60">Đăng nhập</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="schedule-app" class="hidden min-h-screen flex-col">
+    <header class="schedule-header sticky top-0 z-30 text-white shadow-md">
+      <div class="schedule-shell mx-auto flex flex-wrap items-center justify-between gap-3 px-3 py-3 sm:px-5">
+        <div class="flex min-w-0 items-center gap-3">
+          <a href="index.html" aria-label="Về trang chính" class="shrink-0">
+            <img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-tvg-brand-logo alt="" class="h-10 w-10 rounded-full border-2 border-amber-300/60 bg-white object-cover">
+          </a>
+          <div class="min-w-0">
+            <h1 class="truncate text-sm font-extrabold sm:text-lg">Lịch học theo ca</h1>
+            <p class="truncate text-[11px] text-amber-100"><span id="schedule-user-name"></span> · <span id="schedule-user-role"></span></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="index.html" class="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20">Trang chính</a>
+          <button id="schedule-logout" type="button" class="rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20">Đăng xuất</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="schedule-shell mx-auto w-full flex-1 space-y-4 px-3 py-5 sm:px-5 sm:py-7">
+      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-[.16em] text-amber-700">Thời khóa biểu</p>
+            <h2 class="mt-1 text-lg font-extrabold text-slate-900">Lịch học hàng tuần</h2>
+            <p id="schedule-caption" class="mt-1 text-xs text-slate-500">Mỗi khung giờ là một ca học 1 giờ 30 phút.</p>
+          </div>
+          <button id="schedule-add" type="button" class="hidden rounded-lg bg-[#8B1515] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-red-900">
+            <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Thêm lịch học
+          </button>
+        </div>
+        <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto]">
+          <label class="text-[11px] font-bold text-slate-600">Lọc theo thứ
+            <select id="schedule-filter-day" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-normal">
+              <option value="">Tất cả các thứ</option>
+            </select>
+          </label>
+          <label id="schedule-filter-teacher-wrap" class="text-[11px] font-bold text-slate-600">Trợ giảng
+            <select id="schedule-filter-teacher" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-normal">
+              <option value="">Tất cả trợ giảng</option>
+            </select>
+          </label>
+          <label class="text-[11px] font-bold text-slate-600">Tìm học sinh
+            <input id="schedule-search" type="search" placeholder="Nhập tên học sinh..." class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-normal">
+          </label>
+          <label class="text-[11px] font-bold text-slate-600">Trạng thái
+            <select id="schedule-filter-status" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-normal">
+              <option value="">Tất cả trạng thái</option>
+              <option value="SCHEDULED">Đã xếp lịch</option>
+              <option value="PRESENT">Có mặt</option>
+              <option value="ABSENT">Vắng</option>
+              <option value="COMPLETED">Hoàn tất</option>
+              <option value="MAKEUP">Học bù</option>
+            </select>
+          </label>
+          <button id="schedule-refresh" type="button" class="self-end rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">
+            <i class="fa-solid fa-rotate-right mr-1" aria-hidden="true"></i>Làm mới
+          </button>
+        </div>
+      </section>
+
+      <section id="manager-week-calendar" class="hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-[.16em] text-amber-700">Lịch trung tâm</p>
+            <h2 id="manager-week-title" class="mt-1 text-lg font-extrabold text-slate-900"></h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="manager-week-prev" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">‹ Tuần trước</button>
+            <button id="manager-week-current" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">Tuần này</button>
+            <button id="manager-week-next" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">Tuần sau ›</button>
+          </div>
+        </div>
+        <div class="mt-4 overflow-x-auto">
+          <div id="manager-week-grid" class="schedule-week-grid grid gap-2 min-w-[980px]"></div>
+        </div>
+      </section>
+
+      <div id="schedule-day-detail-modal" class="schedule-modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3">
+        <section class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div class="schedule-header flex items-center justify-between px-4 py-3 text-white">
+            <div>
+              <h2 id="schedule-day-detail-title" class="text-sm font-extrabold">Chi tiết ca học</h2>
+              <p id="schedule-day-detail-subtitle" class="mt-0.5 text-[11px] text-white/80"></p>
+            </div>
+            <button id="schedule-day-detail-close" type="button" class="px-2 text-2xl leading-none text-white/80 hover:text-white" aria-label="Đóng">&times;</button>
+          </div>
+          <div id="schedule-day-detail-content" class="overflow-y-auto p-4 space-y-2"></div>
+        </section>
+      </div>
+
+      <p id="schedule-message" class="hidden rounded-xl border p-3 text-xs font-semibold" role="status" aria-live="polite"></p>
+
+      <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-700">Danh sách ca học</h3>
+          <span id="schedule-count" class="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">0 ca</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="schedule-table w-full text-xs">
+            <thead>
+              <tr><th>Thứ/Ngày</th><th>Khung giờ</th><th>Học sinh</th><th>Trợ giảng</th><th>Loại</th><th>Trạng thái</th><th id="schedule-action-heading" class="hidden">Thao tác</th></tr>
+            </thead>
+            <tbody id="schedule-rows"></tbody>
+          </table>
+        </div>
+        <div id="schedule-empty" class="hidden px-4 py-12 text-center">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700"><i class="fa-regular fa-calendar" aria-hidden="true"></i></div>
+          <p class="mt-3 text-sm font-bold text-slate-700">Chưa có ca học phù hợp</p>
+          <p class="mt-1 text-xs text-slate-500">Hãy thử đổi bộ lọc hoặc thêm lịch học mới.</p>
+        </div>
+      </section>
+      <p id="schedule-loading" class="hidden py-8 text-center text-xs font-semibold text-slate-500">Đang tải lịch học...</p>
+    </main>
+  </div>
+
+  <div id="schedule-modal" class="schedule-modal-backdrop fixed inset-0 z-50 hidden items-center justify-center p-3">
+    <section class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div class="schedule-header flex items-center justify-between px-4 py-3 text-white">
+        <h2 id="schedule-modal-title" class="text-sm font-extrabold">Thêm lịch học</h2>
+        <button id="schedule-modal-close" type="button" class="px-2 text-2xl leading-none text-white/80 hover:text-white" aria-label="Đóng">&times;</button>
+      </div>
+      <form id="schedule-form" class="space-y-4 p-4 sm:p-5">
+        <label class="block text-xs font-bold text-slate-700">Học sinh
+          <select id="schedule-student" required class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal"></select>
+        </label>
+        <label class="block text-xs font-bold text-slate-700">Loại lịch
+          <select id="schedule-type" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal">
+            <option value="FIXED">Cố định hàng tuần</option>
+            <option value="FLEXIBLE">Lịch linh hoạt</option>
+          </select>
+        </label>
+        <label id="schedule-fixed-day-wrap" class="block text-xs font-bold text-slate-700">Thứ
+          <select id="schedule-day" required class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal"></select>
+        </label>
+        <label id="schedule-flexible-date-wrap" class="hidden text-xs font-bold text-slate-700">Ngày học
+          <input id="schedule-date" type="date" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal">
+        </label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-xs font-bold text-slate-700">Giờ bắt đầu
+            <input id="schedule-start" type="time" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal">
+          </label>
+          <label class="block text-xs font-bold text-slate-700">Thời lượng
+            <select id="schedule-duration" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal">
+              <option value="45">45 phút</option>
+              <option value="60">60 phút</option>
+              <option value="90" selected>90 phút</option>
+            </select>
+          </label>
+        </div>
+        <label id="schedule-effective-wrap" class="block text-xs font-bold text-slate-700">Ngày bắt đầu
+          <input id="schedule-effective-from" type="date" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal">
+        </label>
+        <label class="block text-xs font-bold text-slate-700">Ghi chú
+          <textarea id="schedule-notes" maxlength="2000" rows="2" class="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal" placeholder="Nội dung hoặc ghi chú buổi học"></textarea>
+        </label>
+        <p class="rounded-lg bg-amber-50 p-2.5 text-[11px] text-amber-900">Hệ thống kiểm tra trùng lịch ở máy chủ trước khi lưu.</p>
+        <p id="schedule-form-error" class="hidden rounded-lg border border-red-200 bg-red-50 p-2 text-xs font-semibold text-red-700" role="alert"></p>
+        <div class="flex gap-2 pt-1">
+          <button id="schedule-delete" type="button" class="hidden rounded-lg border border-red-200 px-3 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50">Xóa lịch</button>
+          <button id="schedule-cancel" type="button" class="ml-auto rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+          <button id="schedule-save" type="submit" class="rounded-lg bg-[#8B1515] px-4 py-2.5 text-xs font-bold text-white hover:bg-red-900">Lưu lịch</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    const API_URL = window.GOOGLE_APPS_SCRIPT_URL || '';
+    const DAYS = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+    let scheduleRows = [];
+    let scheduleStudents = [];
+    let scheduleDays = DAYS;
+    let scheduleTimeSlots = [];
+    let currentRole = '';
+    let currentUser = '';
+    let editingSchedule = null;
+    let editingInlineScheduleId = '';
+    let managerWeekStart = getMonday_(new Date());
+    let localProxyUnavailableUntil = 0;
+
+    async function scheduleApi(action, payload = {}) {
+      const request = { action, ...payload };
+      if (action !== 'getLoginOptions' && action !== 'verifyLogin') {
+        request.token = sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') || '';
+      }
+      if (window.google && window.google.script && window.google.script.run) {
+        return new Promise((resolve, reject) => {
+          window.google.script.run
+            .withSuccessHandler(result => {
+              const parsed = typeof result === 'string' ? JSON.parse(result) : result;
+              if (parsed && parsed.status === 'error') reject(new Error(parsed.message || 'Yêu cầu thất bại.'));
+              else resolve(parsed);
+            })
+            .withFailureHandler(error => reject(new Error(error && error.message || 'Không thể kết nối Apps Script.')))
+            .handleApiAction(request);
+        });
+      }
+
+      const requestApi = async (url, isLocalProxy = false) => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': isLocalProxy ? 'application/json' : 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify(request),
+            signal: controller.signal,
+            cache: 'no-store'
+          });
+          let result;
+          try {
+            result = await response.json();
+          } catch (error) {
+            throw new Error('Apps Script trả phản hồi không hợp lệ.');
+          }
+          if (!response.ok || result.status === 'error') {
+            throw new Error(result.message || 'Không thể hoàn tất yêu cầu.');
+          }
+          return result;
+        } catch (error) {
+          if (error.name === 'AbortError') throw new Error('Kết nối quá thời gian. Vui lòng thử lại.');
+          throw error;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      };
+
+      if (window.location.protocol === 'http:' && Date.now() >= localProxyUnavailableUntil) {
+        try {
+          return await requestApi('http://127.0.0.1:3002/api/google-script', true);
+        } catch (error) {
+          if (!(error instanceof TypeError)) throw error;
+          localProxyUnavailableUntil = Date.now() + 15000;
+        }
+      }
+      try {
+        return await requestApi(API_URL);
+      } catch (error) {
+        if (error instanceof TypeError) {
+          throw new Error('Không kết nối được Apps Script. Kiểm tra deployment và kết nối mạng.');
+        }
+        throw error;
+      }
+    }
+
+    function showScheduleMessage(message, isError = false) {
+      const element = document.getElementById('schedule-message');
+      element.textContent = message;
+      element.className = `rounded-xl border p-3 text-xs font-semibold ${isError
+        ? 'border-red-200 bg-red-50 text-red-700'
+        : 'border-emerald-200 bg-emerald-50 text-emerald-800'}`;
+    }
+
+    function clearScheduleMessage() {
+      const element = document.getElementById('schedule-message');
+      element.textContent = '';
+      element.classList.add('hidden');
+    }
+
+    function populateSelect(select, values, placeholder, selected = '') {
+      select.replaceChildren();
+      const empty = document.createElement('option');
+      empty.value = '';
+      empty.textContent = placeholder;
+      select.append(empty);
+      values.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item.value;
+        option.textContent = item.label;
+        select.append(option);
+      });
+      select.value = selected;
+    }
+
+    function getMonday_(date) {
+      const value = new Date(date);
+      value.setHours(12, 0, 0, 0);
+      const day = value.getDay();
+      value.setDate(value.getDate() - (day === 0 ? 6 : day - 1));
+      return value;
+    }
+
+    function formatDateLocal_(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function escapeScheduleText_(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function openScheduleDayDetail(dateKey, dayName, lessons) {
+      const modal = document.getElementById('schedule-day-detail-modal');
+      const content = document.getElementById('schedule-day-detail-content');
+      document.getElementById('schedule-day-detail-title').textContent =
+        `Chi tiết ${dayName} · ${dateKey}`;
+
+      const present = lessons.filter(item => ['PRESENT','COMPLETED','MAKEUP'].includes(item.status)).length;
+      const absent = lessons.filter(item => item.status === 'ABSENT').length;
+      const pending = lessons.filter(item => item.status === 'SCHEDULED').length;
+      document.getElementById('schedule-day-detail-subtitle').textContent =
+        `Có mặt ${present} · Vắng ${absent} · Chưa điểm danh ${pending}`;
+
+      if (!lessons.length) {
+        content.innerHTML = '<p class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-500">Không có ca học trong ngày này.</p>';
+      } else {
+        content.innerHTML = lessons
+          .sort((left, right) => String(left.startTime || '').localeCompare(String(right.startTime || '')))
+          .map(item => {
+            const statusMap = {
+              PRESENT: ['Có mặt', 'border-emerald-200 bg-emerald-50 text-emerald-800'],
+              COMPLETED: ['Hoàn tất', 'border-emerald-200 bg-emerald-50 text-emerald-800'],
+              MAKEUP: ['Học bù', 'border-orange-200 bg-orange-50 text-orange-800'],
+              ABSENT: ['Vắng', 'border-red-200 bg-red-50 text-red-800'],
+              SCHEDULED: ['Chưa điểm danh', 'border-amber-200 bg-amber-50 text-amber-800'],
+              CANCELLED: ['Đã hủy', 'border-slate-200 bg-slate-100 text-slate-600']
+            };
+            const status = statusMap[item.status] || ['Không xác định', 'border-slate-200 bg-slate-50 text-slate-600'];
+            return `
+              <article class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p class="text-sm font-bold text-slate-900">${escapeScheduleText_(item.student)}</p>
+                  <p class="mt-1 text-xs text-slate-500">${escapeScheduleText_(item.teacher)} · ${escapeScheduleText_(item.time)}</p>
+                </div>
+                <span class="shrink-0 self-start rounded-full border px-2.5 py-1 text-[10px] font-bold sm:self-auto ${status[1]}">${status[0]}</span>
+              </article>`;
+          }).join('');
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function renderManagerWeekCalendar() {
+      const calendar = document.getElementById('manager-week-calendar');
+      const isManagerView = currentRole === 'director' || currentRole === 'manager';
+      calendar.classList.toggle('hidden', !isManagerView);
+      if (!isManagerView) return;
+
+      const weekEnd = new Date(managerWeekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      document.getElementById('manager-week-title').textContent =
+        `${formatDateLocal_(managerWeekStart)} — ${formatDateLocal_(weekEnd)}`;
+
+      const grid = document.getElementById('manager-week-grid');
+      grid.replaceChildren();
+      const dayNames = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+      for (let index = 0; index < 7; index++) {
+        const date = new Date(managerWeekStart);
+        date.setDate(date.getDate() + index);
+        const dateKey = formatDateLocal_(date);
+        const dayName = dayNames[index];
+        const lessons = scheduleRows.filter(item => {
+          if (item.date) return item.date === dateKey;
+          const dayMap = { 'Thứ 2': 0, 'Thứ 3': 1, 'Thứ 4': 2, 'Thứ 5': 3, 'Thứ 6': 4, 'Thứ 7': 5, 'Chủ nhật': 6 };
+          return dayMap[item.day] === index;
+        });
+        const present = lessons.filter(item => ['PRESENT','COMPLETED','MAKEUP'].includes(item.status)).length;
+        const absent = lessons.filter(item => item.status === 'ABSENT').length;
+        const scheduled = lessons.filter(item => item.status === 'SCHEDULED').length;
+        const card = document.createElement('article');
+        card.className = 'schedule-week-card rounded-xl border border-slate-200 bg-slate-50 p-3';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <strong class="text-sm text-slate-900">${dayName}</strong>
+            <span class="text-[11px] font-bold text-slate-500">${dateKey.slice(5)}</span>
+          </div>
+          <div class="mt-3 space-y-2">
+            <div class="rounded-lg border border-slate-200 bg-white p-2">
+              <p class="text-[10px] font-bold uppercase text-slate-500">Tổng ca</p>
+              <p class="mt-1 text-2xl font-black text-slate-900">${lessons.length}</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-center">
+                <p class="text-[9px] font-bold uppercase text-emerald-700">Có mặt</p>
+                <p class="text-lg font-black text-emerald-800">${present}</p>
+              </div>
+              <div class="rounded-lg border border-red-200 bg-red-50 p-2 text-center">
+                <p class="text-[9px] font-bold uppercase text-red-700">Vắng</p>
+                <p class="text-lg font-black text-red-800">${absent}</p>
+              </div>
+            </div>
+            <p class="text-[10px] text-slate-500">Chưa điểm danh: <strong class="text-amber-700">${scheduled}</strong></p>
+            <button type="button" data-detail-date="${dateKey}" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100">Chi tiết</button>
+          </div>`;
+        card.querySelector('[data-detail-date]').addEventListener('click', () => openScheduleDayDetail(dateKey, dayName, lessons));
+        grid.append(card);
+      }
+    }
+
+    async function loadLoginOptions() {
+      const select = document.getElementById('schedule-login-user');
+      try {
+        const result = await scheduleApi('getLoginOptions');
+        if (result.status !== 'success' || !Array.isArray(result.teachers)) {
+          throw new Error(result.message || 'Không tải được danh sách trợ giảng.');
+        }
+        select.replaceChildren();
+        const director = document.createElement('option');
+        director.value = 'director';
+        director.textContent = 'Giám đốc';
+        select.append(director);
+        result.teachers.forEach(name => {
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          select.append(option);
+        });
+      } catch (error) {
+        document.getElementById('schedule-login-error').textContent = error.message;
+        document.getElementById('schedule-login-error').classList.remove('hidden');
+      }
+    }
+
+    async function submitScheduleLogin(event) {
+      event.preventDefault();
+      const errorElement = document.getElementById('schedule-login-error');
+      const button = document.getElementById('schedule-login-submit');
+      errorElement.classList.add('hidden');
+      button.disabled = true;
+      button.textContent = 'Đang đăng nhập...';
+      const username = document.getElementById('schedule-login-user').value;
+      try {
+        const identity = await scheduleApi('verifyLogin', {
+          username,
+          password: document.getElementById('schedule-login-password').value
+        });
+        if (identity.status !== 'success' || !identity.token) {
+          throw new Error(identity.message || 'Tài khoản hoặc mật khẩu không đúng.');
+        }
+        sessionStorage.setItem('TV_GLOBAL_TRACKER_TOKEN', identity.token);
+        sessionStorage.setItem('TV_GLOBAL_ROLE', identity.role);
+        sessionStorage.setItem('TV_GLOBAL_USER', identity.name || username);
+        document.getElementById('schedule-login-password').value = '';
+        await openScheduleApp(identity.role, identity.name || username);
+      } catch (error) {
+        errorElement.textContent = error.message;
+        errorElement.classList.remove('hidden');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Đăng nhập';
+      }
+    }
+
+    async function openScheduleApp(role, name) {
+      currentRole = role;
+      currentUser = name;
+      document.getElementById('schedule-login').classList.add('hidden');
+      document.getElementById('schedule-app').classList.remove('hidden');
+      document.getElementById('schedule-app').classList.add('flex');
+      document.getElementById('schedule-user-name').textContent = name;
+      updateSchedulePermissions();
+      await refreshSchedule();
+    }
+
+    function updateSchedulePermissions() {
+      document.getElementById('schedule-user-role').textContent = currentRole === 'director'
+        ? 'Giám đốc'
+        : currentRole === 'manager' ? 'Manager' : 'Trợ giảng';
+      const isTeacher = currentRole === 'teacher';
+      document.getElementById('schedule-add').classList.toggle('hidden', !isTeacher);
+      document.getElementById('schedule-action-heading').classList.toggle(
+        'hidden',
+        !(currentRole === 'teacher' || currentRole === 'manager' || currentRole === 'director')
+      );
+      document.getElementById('schedule-filter-teacher-wrap').classList.toggle('hidden', isTeacher);
+    }
+
+    async function refreshSchedule() {
+      const loading = document.getElementById('schedule-loading');
+      loading.classList.remove('hidden');
+      clearScheduleMessage();
+      try {
+        const result = await scheduleApi('getSchedule');
+        if (result.status !== 'success') throw new Error(result.message || 'Không tải được lịch học.');
+        scheduleRows = Array.isArray(result.schedule) ? result.schedule : [];
+        scheduleStudents = Array.isArray(result.students) ? result.students : [];
+        scheduleDays = Array.isArray(result.days) ? result.days : DAYS;
+        scheduleTimeSlots = Array.isArray(result.timeSlots) ? result.timeSlots : [];
+        currentRole = result.role || currentRole;
+        updateSchedulePermissions();
+        populateFilters();
+        renderManagerWeekCalendar();
+        renderSchedule();
+      } catch (error) {
+        if (/phiên đăng nhập/i.test(error.message)) {
+          clearScheduleSession();
+          document.getElementById('schedule-login').classList.remove('hidden');
+          document.getElementById('schedule-app').classList.add('hidden');
+          document.getElementById('schedule-login-error').textContent = error.message;
+          document.getElementById('schedule-login-error').classList.remove('hidden');
+        } else {
+          showScheduleMessage(error.message, true);
+        }
+      } finally {
+        loading.classList.add('hidden');
+      }
+    }
+
+    function populateFilters() {
+      const dayFilter = document.getElementById('schedule-filter-day');
+      const selectedDay = dayFilter.value;
+      populateSelect(dayFilter, scheduleDays.map(day => ({ value: day, label: day })), 'Tất cả các thứ', selectedDay);
+
+      const teacherFilter = document.getElementById('schedule-filter-teacher');
+      const selectedTeacher = teacherFilter.value;
+      const teachers = [...new Set(scheduleRows.map(item => item.teacher).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, 'vi'));
+      populateSelect(teacherFilter, teachers.map(name => ({ value: name, label: name })), 'Tất cả trợ giảng', selectedTeacher);
+    }
+
+    function renderSchedule() {
+      const day = document.getElementById('schedule-filter-day').value;
+      const teacher = document.getElementById('schedule-filter-teacher').value;
+      const search = document.getElementById('schedule-search').value.trim().toLocaleLowerCase('vi');
+      const status = document.getElementById('schedule-filter-status').value;
+      const visible = scheduleRows.filter(item =>
+        (!day || item.day === day)
+        && (!teacher || item.teacher === teacher)
+        && (!search || item.student.toLocaleLowerCase('vi').includes(search))
+        && (!status || item.status === status)
+      );
+      const tbody = document.getElementById('schedule-rows');
+      tbody.replaceChildren();
+      visible.forEach(item => {
+        const row = document.createElement('tr');
+        const isInlineEditing = editingInlineScheduleId === String(item.id);
+        const dateLabel = item.date ? `${item.day || ''} · ${item.date}` : item.day;
+        const values = [dateLabel, item.time, item.student, item.teacher, item.scheduleType || 'FIXED', item.status || 'SCHEDULED'];
+        values.forEach((value, index) => {
+          const cell = document.createElement('td');
+          if (isInlineEditing && index === 0) {
+            if ((item.scheduleType || 'FIXED') === 'FLEXIBLE') {
+              const dateInput = document.createElement('input');
+              dateInput.type = 'date';
+              dateInput.className = 'schedule-inline-input';
+              dateInput.value = item.date || '';
+              dateInput.dataset.inlineField = 'date';
+              cell.append(dateInput);
+            } else {
+              const daySelect = document.createElement('select');
+              daySelect.className = 'schedule-inline-input';
+              scheduleDays.forEach(dayName => {
+                const option = document.createElement('option');
+                option.value = dayName;
+                option.textContent = dayName;
+                option.selected = dayName === item.day;
+                daySelect.append(option);
+              });
+              daySelect.dataset.inlineField = 'day';
+              cell.append(daySelect);
+            }
+          } else if (isInlineEditing && index === 1) {
+            const timeWrap = document.createElement('div');
+            timeWrap.className = 'flex items-center gap-1';
+            const startInput = document.createElement('input');
+            startInput.type = 'time';
+            startInput.className = 'schedule-inline-input';
+            startInput.value = item.startTime || '';
+            startInput.dataset.inlineField = 'start';
+            const durationSelect = document.createElement('select');
+            durationSelect.className = 'schedule-inline-input';
+            const duration = item.startTime && item.endTime
+              ? String(scheduleMinutes_(item.endTime) - scheduleMinutes_(item.startTime))
+              : '90';
+            [45,60,90].forEach(minutes => {
+              const option = document.createElement('option');
+              option.value = String(minutes);
+              option.textContent = `${minutes}p`;
+              option.selected = String(minutes) === duration;
+              durationSelect.append(option);
+            });
+            durationSelect.dataset.inlineField = 'duration';
+            timeWrap.append(startInput, durationSelect);
+            cell.append(timeWrap);
+          } else {
+            cell.textContent = value || '';
+          }
+          if (index === 0) cell.className = 'whitespace-nowrap font-bold text-slate-700';
+          if (index === 1) cell.className = 'whitespace-nowrap font-semibold text-[#8B1515]';
+          if (index === 2) cell.className = 'font-semibold text-slate-900';
+          row.append(cell);
+        });
+        if (currentRole === 'teacher' || currentRole === 'manager' || currentRole === 'director') {
+          const action = document.createElement('td');
+          action.className = 'whitespace-nowrap';
+          if (isInlineEditing) {
+            const save = document.createElement('button');
+            save.type = 'button';
+            save.className = 'rounded-lg bg-[#8B1515] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-red-900';
+            save.textContent = 'Lưu';
+            save.addEventListener('click', () => saveInlineSchedule(row, item));
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'ml-1 rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50';
+            cancel.textContent = 'Hủy';
+            cancel.addEventListener('click', () => {
+              editingInlineScheduleId = '';
+              renderSchedule();
+            });
+            action.append(save, cancel);
+          } else {
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50';
+            edit.textContent = 'Chỉnh sửa';
+            edit.addEventListener('click', () => {
+              editingInlineScheduleId = String(item.id);
+              renderSchedule();
+            });
+            action.append(edit);
+          }
+          row.append(action);
+        }
+        tbody.append(row);
+      });
+      document.getElementById('schedule-count').textContent = `${visible.length} ca`;
+      document.getElementById('schedule-empty').classList.toggle('hidden', visible.length > 0);
+    }
+
+    async function saveInlineSchedule(row, item) {
+      const dateInput = row.querySelector('[data-inline-field="date"]');
+      const dayInput = row.querySelector('[data-inline-field="day"]');
+      const startInput = row.querySelector('[data-inline-field="start"]');
+      const durationInput = row.querySelector('[data-inline-field="duration"]');
+      const schedule = {
+        scheduleType: item.scheduleType || 'FIXED',
+        student: item.student,
+        teacher: item.teacher,
+        lessonDate: dateInput ? dateInput.value : item.date,
+        day: dayInput ? dayInput.value : item.day,
+        startTime: startInput ? startInput.value : item.startTime,
+        duration: durationInput ? Number(durationInput.value) : 90,
+        notes: item.notes || ''
+      };
+      try {
+        const result = await scheduleApi('saveSchedule', { schedule, previous: item });
+        if (result.status !== 'success') throw new Error(result.message || 'Không lưu được lịch.');
+        editingInlineScheduleId = '';
+        await refreshSchedule();
+        showScheduleMessage(result.message || 'Đã cập nhật lịch học.');
+      } catch (error) {
+        showScheduleMessage(error.message, true);
+      }
+    }
+
+    function openScheduleEditor(item = null) {
+      editingSchedule = item;
+      document.getElementById('schedule-modal-title').textContent = item ? 'Chỉnh sửa lịch học' : 'Thêm lịch học';
+      document.getElementById('schedule-delete').classList.toggle('hidden', !item);
+      const uniqueStudents = new Map();
+      scheduleStudents.forEach(student => {
+        if (!uniqueStudents.has(student.name)) uniqueStudents.set(student.name, student);
+      });
+      const studentOptions = [...uniqueStudents.values()].map(student => ({
+        value: student.name,
+        label: student.level ? `${student.name} · ${student.level}` : student.name
+      }));
+      populateSelect(document.getElementById('schedule-student'), studentOptions, 'Chọn học sinh', item ? item.student : '');
+      populateSelect(document.getElementById('schedule-day'), scheduleDays.map(value => ({ value, label: value })), 'Chọn thứ', item ? item.day : '');
+      document.getElementById('schedule-type').value = item ? (item.scheduleType || 'FIXED') : 'FIXED';
+      document.getElementById('schedule-date').value = item ? (item.date || '') : '';
+      document.getElementById('schedule-start').value = item ? (item.startTime || '') : '';
+      const duration = item && item.startTime && item.endTime
+        ? String(scheduleMinutes_(item.endTime) - scheduleMinutes_(item.startTime))
+        : '90';
+      document.getElementById('schedule-duration').value = ['45','60','90'].includes(duration) ? duration : '90';
+      document.getElementById('schedule-effective-from').value = item && item.date ? item.date : new Date().toISOString().slice(0, 10);
+      document.getElementById('schedule-notes').value = item ? (item.notes || '') : '';
+      updateScheduleTypeFields();
+      document.getElementById('schedule-form-error').classList.add('hidden');
+      document.getElementById('schedule-modal').classList.remove('hidden');
+      document.getElementById('schedule-modal').classList.add('flex');
+    }
+
+    function scheduleMinutes_(time) {
+      const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(String(time || '').trim());
+      return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+    }
+
+    function updateScheduleTypeFields() {
+      const type = document.getElementById('schedule-type').value;
+      document.getElementById('schedule-fixed-day-wrap').classList.toggle('hidden', type === 'FLEXIBLE');
+      document.getElementById('schedule-flexible-date-wrap').classList.toggle('hidden', type !== 'FLEXIBLE');
+      document.getElementById('schedule-effective-wrap').classList.toggle('hidden', type === 'FLEXIBLE');
+    }
+
+    function closeScheduleEditor() {
+      document.getElementById('schedule-modal').classList.add('hidden');
+      document.getElementById('schedule-modal').classList.remove('flex');
+      editingSchedule = null;
+    }
+
+    async function saveSchedule(event) {
+      event.preventDefault();
+      const error = document.getElementById('schedule-form-error');
+      const button = document.getElementById('schedule-save');
+      error.classList.add('hidden');
+      button.disabled = true;
+      const schedule = {
+        scheduleType: document.getElementById('schedule-type').value,
+        day: document.getElementById('schedule-day').value,
+        lessonDate: document.getElementById('schedule-date').value,
+        effectiveFrom: document.getElementById('schedule-effective-from').value,
+        startTime: document.getElementById('schedule-start').value,
+        duration: Number(document.getElementById('schedule-duration').value),
+        notes: document.getElementById('schedule-notes').value,
+        student: document.getElementById('schedule-student').value
+      };
+      try {
+        const result = await scheduleApi('saveSchedule', { schedule, previous: editingSchedule });
+        if (result.status !== 'success') throw new Error(result.message || 'Không lưu được lịch.');
+        closeScheduleEditor();
+        await refreshSchedule();
+        showScheduleMessage(result.message || 'Đã lưu lịch học.');
+      } catch (saveError) {
+        error.textContent = saveError.message;
+        error.classList.remove('hidden');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function removeSchedule() {
+      if (!editingSchedule || !window.confirm(`Xóa lịch ${editingSchedule.student} · ${editingSchedule.day} · ${editingSchedule.time}?`)) return;
+      const button = document.getElementById('schedule-delete');
+      button.disabled = true;
+      try {
+        const result = await scheduleApi('deleteSchedule', { schedule: editingSchedule });
+        if (result.status !== 'success') throw new Error(result.message || 'Không xóa được lịch.');
+        closeScheduleEditor();
+        await refreshSchedule();
+        showScheduleMessage(result.message || 'Đã xóa lịch học.');
+      } catch (error) {
+        const formError = document.getElementById('schedule-form-error');
+        formError.textContent = error.message;
+        formError.classList.remove('hidden');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    function clearScheduleSession() {
+      ['TV_GLOBAL_TRACKER_TOKEN', 'TV_GLOBAL_ROLE', 'TV_GLOBAL_USER'].forEach(key => sessionStorage.removeItem(key));
+    }
+
+    async function logoutSchedule() {
+      try {
+        await scheduleApi('logout');
+      } catch (error) {
+        console.warn('Không thể thu hồi phiên đăng nhập:', error);
+      }
+      clearScheduleSession();
+      currentRole = '';
+      currentUser = '';
+      document.getElementById('schedule-app').classList.add('hidden');
+      document.getElementById('schedule-login').classList.remove('hidden');
+      await loadLoginOptions();
+    }
+
+    document.getElementById('schedule-login-form').addEventListener('submit', submitScheduleLogin);
+    document.getElementById('schedule-form').addEventListener('submit', saveSchedule);
+    document.getElementById('schedule-add').addEventListener('click', () => openScheduleEditor());
+    document.getElementById('schedule-modal-close').addEventListener('click', closeScheduleEditor);
+    document.getElementById('schedule-cancel').addEventListener('click', closeScheduleEditor);
+    document.getElementById('schedule-delete').addEventListener('click', removeSchedule);
+    document.getElementById('schedule-refresh').addEventListener('click', refreshSchedule);
+    document.getElementById('schedule-logout').addEventListener('click', logoutSchedule);
+    document.getElementById('schedule-type').addEventListener('change', updateScheduleTypeFields);
+    ['schedule-filter-day', 'schedule-filter-teacher', 'schedule-filter-status'].forEach(id =>
+      document.getElementById(id).addEventListener('change', renderSchedule)
+    );
+    document.getElementById('manager-week-prev').addEventListener('click', () => {
+      managerWeekStart.setDate(managerWeekStart.getDate() - 7);
+      renderManagerWeekCalendar();
+    });
+    document.getElementById('manager-week-current').addEventListener('click', () => {
+      managerWeekStart = getMonday_(new Date());
+      renderManagerWeekCalendar();
+    });
+    document.getElementById('manager-week-next').addEventListener('click', () => {
+      managerWeekStart.setDate(managerWeekStart.getDate() + 7);
+      renderManagerWeekCalendar();
+    });
+    document.getElementById('schedule-day-detail-close').addEventListener('click', () => {
+      document.getElementById('schedule-day-detail-modal').classList.add('hidden');
+      document.getElementById('schedule-day-detail-modal').classList.remove('flex');
+    });
+    document.getElementById('schedule-day-detail-modal').addEventListener('click', event => {
+      if (event.target.id === 'schedule-day-detail-modal') {
+        document.getElementById('schedule-day-detail-modal').classList.add('hidden');
+        document.getElementById('schedule-day-detail-modal').classList.remove('flex');
+      }
+    });
+    document.getElementById('schedule-search').addEventListener('input', renderSchedule);
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadLoginOptions();
+      const role = sessionStorage.getItem('TV_GLOBAL_ROLE');
+      const name = sessionStorage.getItem('TV_GLOBAL_USER');
+      const token = sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN');
+      if (role && name && token) await openScheduleApp(role, name);
+    });
+  </script>
+</body>
+</html>

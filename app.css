@@ -161,6 +161,30 @@
     }
     .ui-icon--large { width: 1.45em; height: 1.45em; }
 
+    #modal-teacher-student-details > div {
+      width: min(94vw, 80rem);
+      max-width: 80rem;
+    }
+
+    @media (min-width: 640px) {
+      #modal-teacher-student-details h3 { font-size: 15px; }
+      #modal-teacher-student-details #teacher-detail-student-name { font-size: 20px; }
+      #modal-teacher-student-details #teacher-detail-student-level { font-size: 12px; }
+      #modal-teacher-student-details dl { font-size: 12px; }
+      #modal-teacher-student-details section h4 { font-size: 12px; }
+      #modal-teacher-student-details section > div > span { font-size: 11px; }
+      #modal-teacher-student-details #teacher-detail-sessions > * { padding: 5px 8px; }
+      #modal-teacher-student-details #teacher-detail-sessions > * > p:first-child {
+        font-size: 10px;
+      }
+      #modal-teacher-student-details #teacher-detail-sessions > * > p:nth-child(2) {
+        font-size: 12px;
+      }
+      #modal-teacher-student-details #teacher-detail-sessions > * > p:nth-child(3) {
+        font-size: 10px;
+      }
+    }
+
     /* Shared product styling */
     :root {
       color-scheme: light;
@@ -1173,6 +1197,7 @@
           max(8px, env(safe-area-inset-bottom))
           max(8px, env(safe-area-inset-left));
       }
+      #modal-teacher-student-details { align-items: center; }
       #modal-birthday-notice { align-items: center; }
       div[id^="modal-"] > div {
         width: 100%;

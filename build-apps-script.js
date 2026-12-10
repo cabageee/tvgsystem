@@ -13,6 +13,7 @@ const pageDefinitions = [
   { key: 'levels', source: 'levels.html', output: 'Levels.html', sharedApp: true },
   { key: 'teacher-attendance', source: 'teacher-attendance.html', output: 'TeacherAttendance.html', sharedApp: true },
   { key: 'change-password', source: 'change-password.html', output: 'ChangePassword.html', sharedApp: true },
+  { key: 'schedule', source: 'apps-script/Schedule.html', output: 'Schedule.html', sharedApp: false },
   { key: 'executive-tracker', source: 'executive-tracker.html', output: 'ExecutiveTracker.html', sharedApp: false }
 ];
 
@@ -188,11 +189,9 @@ function convertPage(page) {
       /href="assets\/fontawesome\/css\/all\.min\.css"/i,
       'href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"'
     );
-    html = replaceRequired(
-      html,
+    html = html.replace(
       /const API_URL = '[^']+';/,
-      "const API_URL = window.GOOGLE_APPS_SCRIPT_URL || '';",
-      `${page.source} Apps Script URL`
+      "const API_URL = window.GOOGLE_APPS_SCRIPT_URL || '';"
     );
     html = html.replace(/'index\.html'/g, "'?page=index'");
   }
@@ -217,6 +216,17 @@ function build() {
   for (const page of pageDefinitions) {
     fs.writeFileSync(path.join(outputDirectory, page.output), convertPage(page));
   }
+
+  const scheduleSource = readSource(path.join('apps-script', 'Schedule.html'));
+  const staticSchedule = scheduleSource
+    .replace(/<link rel="stylesheet" href="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/6\.7\.2\/css\/all\.min\.css">/i,
+      '<link rel="stylesheet" href="assets/fontawesome/css/all.min.css">')
+    .replace(/<script>window\.GOOGLE_APPS_SCRIPT_URL\s*=[\s\S]*?<\/script>\s*/gi, '')
+    .replace(/<\?!= include\('SharedStyles'\); \?>/gi,
+      '<link rel="stylesheet" href="tailwind.css">\n  <link rel="stylesheet" href="app.css">')
+    .replace(/<\?!= include\('BrandLogo'\); \?>/gi, '')
+    .replace(/href="\?page=index"/gi, 'href="index.html"');
+  fs.writeFileSync(path.join(__dirname, 'schedule.html'), staticSchedule);
 
   console.log(`Built ${pageDefinitions.length} Apps Script pages in ${outputDirectory}`);
 }
