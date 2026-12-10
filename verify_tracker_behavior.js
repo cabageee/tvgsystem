@@ -946,6 +946,32 @@ const conflictCheck = context.scheduleCheckConflict_('teacher-token', {
 });
 assert.strictEqual(conflictCheck.status, 'error', 'Existing schedule conflicts must still be rejected.');
 assert.strictEqual(conflictCheck.conflicts[0].existingStudent, 'B');
+assert.strictEqual(conflictCheck.conflicts[0].type, 'STUDENT_CONFLICT');
+assert.match(context.scheduleConflictMessage_(conflictCheck), /2026-12-11 09:00-10:00/);
+const assistantConflictCheck = context.scheduleCheckConflict_('teacher-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV001',
+  lessonDate: '2026-12-11',
+  startTime: '09:30',
+  endTime: '10:30',
+  teacher: 'Other TA'
+});
+assert.strictEqual(assistantConflictCheck.status, 'error');
+assert.strictEqual(
+  assistantConflictCheck.conflicts[0].type,
+  'TA_CONFLICT',
+  'A clash with the selected assistant must not be mislabeled as a student clash.'
+);
+assert.match(context.scheduleConflictMessage_(assistantConflictCheck), /Trợ giảng Other TA.*học viên B/);
+assert.throws(() => context.scheduleSave_('teacher-token', {
+  scheduleType: 'FIXED',
+  studentId: 'HV002',
+  weekdays: ['FRI'],
+  effectiveFrom: '2026-12-11',
+  startTime: '09:30',
+  endTime: '10:30',
+  teacher: 'Other TA'
+}), /Học viên B đã có lịch ngày 2026-12-11 09:00-10:00/);
 const oneOffSchedule = context.scheduleSave_('teacher-token', {
   scheduleType: 'FLEXIBLE',
   studentId: 'HV001',

@@ -1645,9 +1645,10 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
       const conflict = scheduleConflictDetails_(existing, request);
       if (!conflict) return;
       if (conflict.taId === targetTA || conflict.studentId === student.id) {
+        const studentConflict = conflict.studentId === student.id;
         conflicts.push({
           date,
-          type: conflict.taId === actor.name ? 'TA_CONFLICT' : 'STUDENT_CONFLICT',
+          type: studentConflict ? 'STUDENT_CONFLICT' : 'TA_CONFLICT',
           existingStudent: studentsById.get(conflict.studentId) || conflict.studentId,
           existingTA: conflict.taId,
           existingTime: `${conflict.startTime}-${conflict.endTime}`,
@@ -1661,6 +1662,17 @@ function scheduleCheckConflict_(token, schedule, excludeEventId) {
     return { status: 'error', code: 'SCHEDULE_CONFLICT', conflicts };
   }
   return { status: 'success', valid: true, dates };
+}
+
+function scheduleConflictMessage_(check) {
+  const conflict = check && Array.isArray(check.conflicts) ? check.conflicts[0] : null;
+  if (!conflict) return 'Lịch học bị trùng. Vui lòng chọn ca khác.';
+  if (conflict.type === 'STUDENT_CONFLICT') {
+    return `Học viên ${conflict.existingStudent} đã có lịch ngày ${conflict.date} `
+      + `${conflict.existingTime} với trợ giảng ${conflict.existingTA}. Vui lòng chọn giờ khác.`;
+  }
+  return `Trợ giảng ${conflict.existingTA} đã có lịch ngày ${conflict.date} `
+    + `${conflict.existingTime} với học viên ${conflict.existingStudent}. Vui lòng chọn giờ khác.`;
 }
 
 function scheduleGet_(token) {
@@ -1789,7 +1801,7 @@ function scheduleSave_(token, schedule, previous) {
       teacher: targetTA,
       taName: targetTA
     }, row.id);
-    if (check.status !== 'success') throw new Error('Schedule Conflict Detected');
+    if (check.status !== 'success') throw new Error(scheduleConflictMessage_(check));
     const now = new Date().toISOString();
     const note = String(input.notes || row.notes).slice(0, 2000);
     const newData = { studentId: student.id, taId: targetTA, lessonDate, startTime, endTime, status: row.status };
@@ -1828,9 +1840,7 @@ function scheduleSave_(token, schedule, previous) {
       lessonDate, startTime, endTime, teacher: targetTA
     });
     if (check.status !== 'success') {
-      throw new Error(check.conflicts && check.conflicts[0]
-        ? `Schedule Conflict Detected: ${check.conflicts[0].type}`
-        : 'Schedule Conflict Detected');
+      throw new Error(scheduleConflictMessage_(check));
     }
     const eventId = Utilities.getUuid();
     const now = new Date().toISOString();
@@ -1874,9 +1884,7 @@ function scheduleSave_(token, schedule, previous) {
     effectiveFrom, effectiveUntil, startTime, endTime, teacher: targetTA
   });
   if (check.status !== 'success') {
-    throw new Error(check.conflicts && check.conflicts[0]
-      ? `Schedule Conflict Detected: ${check.conflicts[0].type}`
-      : 'Schedule Conflict Detected');
+    throw new Error(scheduleConflictMessage_(check));
   }
 
   const seriesId = Utilities.getUuid();
