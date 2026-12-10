@@ -5,6 +5,12 @@ const vm = require('vm');
 
 const backend = fs.readFileSync('tracker-backend.gs.txt', 'utf8');
 assert.notEqual(backend.indexOf('// TRACKER GANTT'), -1, 'Workspace Tracker backend section is missing.');
+const initDatabaseSource = backend.slice(
+  backend.indexOf('function initDatabase()'),
+  backend.indexOf('function protectAttendanceSheet_')
+);
+assert(!initDatabaseSource.includes('name: TAB.SCHEDULE'), 'initDatabase must not create a Schedule sheet.');
+assert(initDatabaseSource.includes('migrateLegacyScheduleData_(ss)'), 'Existing Schedule data must be migrated.');
 
 let actorName = 'An';
 let task;
@@ -109,10 +115,12 @@ const context = {
     getActiveSpreadsheet: () => ({ getSpreadsheetTimeZone: () => 'GMT' }),
     openById: () => ({ getSpreadsheetTimeZone: () => 'GMT', getSheetByName: () => null })
   },
+  Session: { getScriptTimeZone: () => 'GMT' },
   getSpreadsheet: () => ({ getSpreadsheetTimeZone: () => 'GMT' })
 };
 vm.createContext(context);
 vm.runInContext(backend, context, { filename: 'tracker-backend.gs.txt' });
+const baseRequireSheet = context.requireSheet_;
 
 const issueTrackerSession = context.issueTrackerSession_;
 context.issueTrackerSession_ = () => 'test-token';
@@ -827,7 +835,14 @@ const scheduleSheet = makeSheet([
   context.scheduleRecordRow_('HEADER', {}),
   scheduleEvent
 ]);
-context.requireSheet_ = name => name === 'ThongTinHocSinh' ? scheduleStudentSheet : scheduleSheet;
+const scheduleTeacherSheet = makeSheet([
+  ['Name', 'Password'],
+  ['An', 'password'],
+  ['Other TA', 'password']
+]);
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? scheduleStudentSheet
+  : name === 'TroGiang' ? scheduleTeacherSheet : scheduleSheet;
 context.trackerActor_ = () => teacherActor;
 const teacherSchedule = context.scheduleGet_('teacher-token');
 assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students in the schedule interface.');
@@ -842,14 +857,46 @@ const originalScheduleNotify = context.scheduleNotify_;
 context.scheduleAudit_ = () => {};
 context.scheduleNotify_ = () => {};
 context.trackerActor_ = () => teacherActor;
+const oneOffSchedule = context.scheduleSave_('teacher-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV001',
+  lessonDate: '2098-12-30',
+  startTime: '15:00',
+  endTime: '16:00',
+  teacher: 'Other TA'
+});
+assert.strictEqual(oneOffSchedule.status, 'success');
+assert.strictEqual(
+  context.scheduleEventRows_(teacherActor).find(item => item.id === oneOffSchedule.eventId).taId,
+  'Other TA',
+  'A schedule created from student assignment must use the selected assistant.'
+);
 const teacherScheduleSave = context.scheduleSave_('teacher-token', {
   scheduleType: 'FLEXIBLE',
   studentId: 'HV001',
-  lessonDate: '2099-12-30',
+  lessonDate: '2098-12-31',
   startTime: '15:00',
   endTime: '16:30'
 });
 assert.strictEqual(teacherScheduleSave.status, 'success', 'Assistants must be able to add schedules for any student.');
+const recurringSchedule = context.scheduleSave_('teacher-token', {
+  scheduleType: 'FIXED',
+  studentId: 'HV001',
+  weekdays: ['MON'],
+  effectiveFrom: '2098-01-01',
+  startTime: '17:00',
+  endTime: '18:30',
+  teacher: 'Other TA'
+});
+const recurringEvent = context.scheduleEventRows_(teacherActor)
+  .find(item => item.seriesId === recurringSchedule.seriesId);
+assert.strictEqual(recurringEvent.taId, 'Other TA');
+context.scheduleUpdateSeries_('teacher-token', recurringSchedule.seriesId, 'END', {});
+assert.strictEqual(
+  scheduleSheet.rows.filter(row => row[0] === 'EVENT' && row[4] === recurringSchedule.seriesId && row[9] === 'CANCELLED').length,
+  recurringSchedule.generated,
+  'Ending a recurring schedule must remove its future scheduled occurrences.'
+);
 context.trackerActor_ = () => managerActor;
 const managerScheduleSave = context.scheduleSave_('manager-token', {
   scheduleType: 'FLEXIBLE',
@@ -859,10 +906,84 @@ const managerScheduleSave = context.scheduleSave_('manager-token', {
   endTime: '18:30'
 });
 assert.strictEqual(managerScheduleSave.status, 'success', 'Managers must be able to add schedules for any student.');
+const originalScheduleDispatchWrite = context.dispatchApiWriteWithLock_;
+context.dispatchApiWriteWithLock_ = payload => ({
+  status: 'success',
+  action: payload.action,
+  locked: true
+});
+const serializedScheduleWrite = context.handleApiAction({
+  action: 'saveSchedule',
+  token: 'manager-token',
+  schedule: {}
+});
+assert.strictEqual(
+  serializedScheduleWrite.locked,
+  true,
+  'Schedule mutations must use the serialized write path to avoid overwriting student-row data.'
+);
+context.dispatchApiWriteWithLock_ = originalScheduleDispatchWrite;
 context.scheduleAudit_ = originalScheduleAudit;
 context.scheduleNotify_ = originalScheduleNotify;
 context.requireSheet_ = originalScheduleRequireSheet;
 context.trackerActor_ = originalScheduleTrackerActor;
+
+const originalInlineGetSpreadsheet = context.getSpreadsheet;
+const originalInlineRequireSheet = context.requireSheet_;
+const inlineStudentSheet = makeSheet([
+  ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
+  ['HV100', 'Inline student', '', '', 'L1', '', '', '', '', '', '', '', 'An']
+]);
+const inlineSheets = { ThongTinHocSinh: inlineStudentSheet };
+context.getSpreadsheet = () => ({
+  getSheetByName: name => inlineSheets[name] || null
+});
+context.requireSheet_ = baseRequireSheet;
+const inlineScheduleStore = context.requireSheet_('Schedule');
+inlineScheduleStore.appendRow(context.scheduleRecordRow_('EVENT', {
+  ID: 'inline-event',
+  'Student ID': 'HV100',
+  'TA ID': 'An',
+  'Schedule Type': 'FLEXIBLE',
+  'Lesson Date': '2099-01-02',
+  'Start Time': '10:00',
+  'End Time': '11:00',
+  Status: 'SCHEDULED'
+}));
+assert.strictEqual(inlineStudentSheet.rows[0][14], 'Lịch học');
+assert.strictEqual(inlineScheduleStore.getLastRow(), 2);
+inlineScheduleStore.getRange(2, 10).setValue('PRESENT');
+assert.strictEqual(
+  JSON.parse(inlineStudentSheet.rows[1][14])[0].fields.Status,
+  'PRESENT',
+  'Schedule writes must be stored in the existing student row, not a separate sheet.'
+);
+assert.strictEqual(
+  context.getSpreadsheet().getSheetByName('Schedule'),
+  null,
+  'Schedule storage must not create a separate Google Sheet tab.'
+);
+const legacyScheduleSheet = makeSheet([
+  Array(28).fill(''),
+  context.scheduleRecordRow_('EVENT', {
+    ID: 'legacy-event',
+    'Student ID': 'HV100',
+    'TA ID': 'An',
+    'Schedule Type': 'FLEXIBLE',
+    'Lesson Date': '2099-01-03',
+    'Start Time': '11:00',
+    'End Time': '12:00',
+    Status: 'SCHEDULED'
+  })
+]);
+context.migrateLegacyScheduleData_({
+  getSheetByName: name => name === 'Schedule' ? legacyScheduleSheet : null
+});
+const inlineStoredRecords = JSON.parse(inlineStudentSheet.rows[1][14]);
+assert(inlineStoredRecords.some(record => record.fields.ID === 'legacy-event'));
+assert.strictEqual(legacyScheduleSheet.getLastRow(), 2, 'Legacy schedule data must be preserved during migration.');
+context.getSpreadsheet = originalInlineGetSpreadsheet;
+context.requireSheet_ = originalInlineRequireSheet;
 context.updateAttendance(
   'HV001',
   1,

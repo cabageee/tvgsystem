@@ -422,6 +422,10 @@
     let teacherLoginSummaryPending = false;
     let teacherLoginSummaryTrackerReady = false;
     let teacherTrackerLoadSucceeded = false;
+    let scheduleCache = null;
+    let activeScheduleStudent = null;
+    let activeScheduleEvent = null;
+    let directorWeekStart = new Date();
     const NOTIFICATION_HISTORY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY';
     const NOTIFICATION_HISTORY_READ_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_READ';
     const NOTIFICATION_HISTORY_DAY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_DAY';
@@ -1746,20 +1750,23 @@
       'page-manage-teachers': '?page=teachers',
       'page-manage-levels': '?page=levels',
       'page-teacher-attendance': '?page=teacher-attendance',
-      'page-change-password': '?page=change-password'
+      'page-change-password': '?page=change-password',
+      'page-director-weekly-schedule': '?page=weekly-schedule'
     };
 
     function showPage(pageId) {
+      if (pageId === 'page-schedule') pageId = 'page-director-list';
       if (pageId === 'page-director-attendance' && currentUserRole !== 'director') {
         showToast('Chức năng điểm danh riêng chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
-      const managerPages = ['page-director-list', 'page-manage-teachers', 'page-manage-levels', 'page-schedule'];
+      const managerPages = ['page-director-list', 'page-manage-teachers', 'page-manage-levels', 'page-director-weekly-schedule'];
       if (currentUserRole !== 'director'
         && currentUserRole !== 'manager'
+        && !(currentUserRole === 'teacher'
+          && ['page-director-list', 'page-director-weekly-schedule'].includes(pageId))
         && pageId !== 'page-teacher-attendance'
-        && pageId !== 'page-change-password'
-        && pageId !== 'page-schedule') {
+        && pageId !== 'page-change-password') {
         showToast('Trang này chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
@@ -1778,6 +1785,14 @@
       }
       const target = document.getElementById(pageId);
       if (target) target.classList.remove('hidden');
+      if (pageId === 'page-director-list') {
+        const isTeacherScheduleView = currentUserRole === 'teacher';
+        ['director-assignment-admin-actions', 'director-assignment-admin-filters', 'director-assignment-admin-table']
+          .forEach(id => document.getElementById(id)?.classList.toggle('hidden', isTeacherScheduleView));
+        document.getElementById('schedule-student-browser')?.classList.toggle('hidden', !isTeacherScheduleView);
+        if (isTeacherScheduleView) void loadScheduleDirectory();
+      }
+      if (pageId === 'page-director-weekly-schedule') void loadDirectorWeeklySchedule();
       document.querySelectorAll('#admin-nav-buttons button[onclick]').forEach(button => {
         const isCurrentPage = button.getAttribute('onclick') === `showPage('${pageId}')`;
         if (isCurrentPage) button.setAttribute('aria-current', 'page');
@@ -3321,6 +3336,327 @@
       }
     }
 
+    const SCHEDULE_DAY_LABELS = {
+      MON: 'Thứ 2', TUE: 'Thứ 3', WED: 'Thứ 4', THU: 'Thứ 5',
+      FRI: 'Thứ 6', SAT: 'Thứ 7', SUN: 'Chủ nhật'
+    };
+
+    function scheduleDayKeyFromDate(dateValue) {
+      const date = new Date(`${String(dateValue || '').slice(0, 10)}T12:00:00`);
+      if (Number.isNaN(date.getTime())) return '';
+      return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][date.getDay()];
+    }
+
+    async function loadScheduleDirectory() {
+      try {
+        const result = await apiCall('getSchedule');
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Không tải được danh sách lịch học.');
+        }
+        scheduleCache = result;
+        renderScheduleStudentBrowser();
+      } catch (error) {
+        showToast(`Không tải được lịch học: ${error.message}`, 'error');
+      }
+    }
+
+    function getDirectorWeekStart() {
+      const start = new Date(directorWeekStart);
+      start.setHours(12, 0, 0, 0);
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      return start;
+    }
+
+    function dateKeyFromLocalDate(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    function displayScheduleWeekDate(date) {
+      return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+    }
+
+    async function loadDirectorWeeklySchedule() {
+      const loading = document.getElementById('weekly-schedule-loading');
+      const errorElement = document.getElementById('weekly-schedule-error');
+      if (!loading || !errorElement) return;
+      loading.classList.remove('hidden');
+      errorElement.classList.add('hidden');
+      try {
+        const result = await apiCall('getSchedule');
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Không tải được lịch học tuần.');
+        }
+        scheduleCache = result;
+        renderDirectorWeeklySchedule();
+      } catch (error) {
+        errorElement.textContent = `Không tải được lịch học: ${error.message}`;
+        errorElement.classList.remove('hidden');
+      } finally {
+        loading.classList.add('hidden');
+      }
+    }
+
+    function renderDirectorWeeklySchedule() {
+      const grid = document.getElementById('weekly-schedule-grid');
+      if (!grid) return;
+      const weekStart = getDirectorWeekStart();
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      document.getElementById('weekly-schedule-range').textContent =
+        `${displayScheduleWeekDate(weekStart)} – ${displayScheduleWeekDate(weekEnd)}`;
+      const search = (document.getElementById('weekly-schedule-search')?.value || '').trim().toLowerCase();
+      const allEvents = Array.isArray(scheduleCache?.schedule) ? scheduleCache.schedule : [];
+      let totalVisible = 0;
+      grid.replaceChildren();
+
+      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+        const date = new Date(weekStart);
+        date.setDate(date.getDate() + dayOffset);
+        const dateKey = dateKeyFromLocalDate(date);
+        const dayLabel = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][date.getDay()];
+        const events = allEvents
+          .filter(item => item.date === dateKey
+            && (!search || `${item.student} ${item.studentId} ${item.teacher}`.toLowerCase().includes(search)))
+          .sort((left, right) => String(left.startTime).localeCompare(String(right.startTime))
+            || String(left.student).localeCompare(String(right.student), 'vi'));
+        totalVisible += events.length;
+        const card = document.createElement('section');
+        card.className = 'min-h-44 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm';
+        const isToday = dateKey === currentLocalDayKey();
+        card.innerHTML = `
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h2 class="text-xs font-extrabold ${isToday ? 'text-[#8B1515]' : 'text-slate-800'}">${dayLabel}</h2>
+            <span class="rounded-md ${isToday ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'} px-2 py-1 text-[10px] font-bold">${dateKey.slice(5).split('-').reverse().join('/')}</span>
+          </div>
+          <div class="mt-2 space-y-2" data-day-events></div>`;
+        const eventContainer = card.querySelector('[data-day-events]');
+        if (!events.length) {
+          const empty = document.createElement('p');
+          empty.className = 'py-5 text-center text-[11px] text-slate-400';
+          empty.textContent = search ? 'Không có ca phù hợp.' : 'Chưa xếp ca học.';
+          eventContainer.append(empty);
+        } else {
+          events.forEach(item => {
+            const eventCard = document.createElement('article');
+            eventCard.className = 'rounded-xl border border-amber-100 bg-amber-50/70 p-2.5';
+            const time = document.createElement('p');
+            time.className = 'text-[11px] font-extrabold text-[#8B1515]';
+            time.textContent = `${item.startTime || ''}–${item.endTime || ''}`;
+            const student = document.createElement('p');
+            student.className = 'mt-1 text-xs font-bold text-slate-800';
+            student.textContent = `${item.student || 'Học viên'}${item.studentId ? ` · ${item.studentId}` : ''}`;
+            const teacher = document.createElement('p');
+            teacher.className = 'mt-1 text-[10px] text-slate-600';
+            teacher.textContent = `Trợ giảng: ${item.teacher || 'Chưa phân công'}`;
+            const status = document.createElement('span');
+            status.className = 'mt-2 inline-flex rounded-full bg-white px-2 py-0.5 text-[9px] font-bold text-slate-600';
+            status.textContent = item.status === 'PRESENT' || item.status === 'COMPLETED'
+              ? 'Đã học'
+              : item.status === 'ABSENT' ? 'Vắng' : item.status === 'MAKEUP' ? 'Học bù' : 'Theo lịch';
+            eventCard.append(time, student, teacher, status);
+            eventContainer.append(eventCard);
+          });
+        }
+        grid.append(card);
+      }
+      document.getElementById('weekly-schedule-count').textContent =
+        `${totalVisible} ca học trong tuần này`;
+    }
+
+    function renderScheduleStudentBrowser() {
+      const list = document.getElementById('schedule-student-list');
+      if (!list || !scheduleCache) return;
+      const search = (document.getElementById('schedule-student-search')?.value || '').trim().toLowerCase();
+      const students = (scheduleCache.students || []).filter(student =>
+        !search || `${student.id} ${student.name}`.toLowerCase().includes(search)
+      );
+      list.innerHTML = students.map(student => `
+        <button type="button" data-open-student-schedule="${escapeHtml(student.id)}" class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left hover:border-amber-300 hover:bg-amber-50">
+          <span class="min-w-0">
+            <strong class="block truncate text-xs text-slate-800">${escapeHtml(student.name)}</strong>
+            <span class="mt-1 block text-[10px] text-slate-500">${escapeHtml(student.id)} · ${escapeHtml((student.assistants || []).join(', ') || 'Chưa phân công')}</span>
+          </span>
+          <span class="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[10px] font-bold text-[#8B1515]">Lịch học</span>
+        </button>`).join('');
+      document.getElementById('schedule-student-empty')?.classList.toggle('hidden', students.length > 0);
+    }
+
+    async function openStudentSchedule(studentId) {
+      if (!scheduleCache) await loadScheduleDirectory();
+      const student = studentsData.find(item => String(item.id) === String(studentId))
+        || scheduleCache?.students?.find(item => String(item.id) === String(studentId));
+      if (!student) {
+        showToast('Không tìm thấy học viên để mở lịch.', 'error');
+        return;
+      }
+      activeScheduleStudent = student;
+      document.getElementById('student-schedule-title').textContent = `Lịch học · ${student.name}`;
+      document.getElementById('student-schedule-subtitle').textContent =
+        `${student.id} · ${(student.assistants || []).join(', ') || 'Chưa phân công trợ giảng'}`;
+      document.getElementById('modal-student-schedule').classList.remove('hidden');
+      await loadScheduleDirectory();
+      renderStudentScheduleList();
+    }
+
+    function renderStudentScheduleList() {
+      const list = document.getElementById('student-schedule-list');
+      if (!list || !activeScheduleStudent) return;
+      const entries = (scheduleCache?.schedule || [])
+        .filter(item => String(item.studentId) === String(activeScheduleStudent.id))
+        .sort((left, right) => String(left.date).localeCompare(String(right.date))
+          || String(left.startTime).localeCompare(String(right.startTime)));
+      const groups = new Map();
+      entries.forEach(entry => {
+        const key = entry.seriesId ? `series:${entry.seriesId}` : `event:${entry.id}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(entry);
+      });
+      const today = currentLocalDayKey();
+      const cards = [...groups.values()].map(group => {
+        const upcoming = group.find(item => item.date >= today && item.status === 'SCHEDULED') || group[0];
+        const isSeries = Boolean(upcoming.seriesId);
+        const dayLabel = SCHEDULE_DAY_LABELS[scheduleDayKeyFromDate(upcoming.date)] || 'Ngày học';
+        const title = isSeries
+          ? `Hàng tuần · ${dayLabel}`
+          : `${dayLabel} ${escapeHtml(upcoming.date)}`;
+        const detail = `${escapeHtml(upcoming.startTime || '')}–${escapeHtml(upcoming.endTime || '')} · ${escapeHtml(upcoming.teacher || '')}`;
+        const occurrenceCount = isSeries ? `<span class="text-[10px] text-slate-500">${group.length} buổi sắp tới</span>` : '';
+        return `
+          <article class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p class="text-xs font-bold text-slate-800">${title}</p>
+              <p class="mt-1 text-[11px] text-slate-600">${detail}</p>
+              ${occurrenceCount}
+            </div>
+            <div class="flex shrink-0 gap-2">
+              <button type="button" data-edit-schedule="${escapeHtml(upcoming.id)}" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-700">Đổi ca gần nhất</button>
+              <button type="button" data-cancel-schedule="${escapeHtml(isSeries ? upcoming.seriesId : upcoming.id)}" data-schedule-series="${isSeries ? 'true' : 'false'}" class="rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-bold text-red-700">${isSeries ? 'Dừng lịch lặp' : 'Hủy ca'}</button>
+            </div>
+          </article>`;
+      });
+      list.innerHTML = cards.join('');
+      document.getElementById('student-schedule-empty')?.classList.toggle('hidden', cards.length > 0);
+    }
+
+    function populateStudentScheduleTeacherSelect(selected = '') {
+      const select = document.getElementById('student-schedule-teacher');
+      if (!select) return;
+      const assigned = normalizeAssistants(activeScheduleStudent?.assistants || []);
+      const names = [...new Set([...assigned, ...assistantTeachers])];
+      if (selected && !names.includes(selected)) names.unshift(selected);
+      if (currentUserName && !names.includes(currentUserName)) names.unshift(currentUserName);
+      select.replaceChildren(...names.map(name => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        return option;
+      }));
+      if (selected && names.includes(selected)) select.value = selected;
+      else if (assigned.length) select.value = assigned[0];
+    }
+
+    function openStudentScheduleForm(eventId = '') {
+      const form = document.getElementById('student-schedule-form');
+      const event = eventId
+        ? scheduleCache?.schedule?.find(item => String(item.id) === String(eventId))
+        : null;
+      activeScheduleEvent = event || null;
+      form.reset();
+      document.getElementById('student-schedule-error').classList.add('hidden');
+      document.getElementById('student-schedule-form').classList.remove('hidden');
+      document.getElementById('student-schedule-form-title').textContent =
+        event ? 'Đổi ca học' : 'Xếp ca hàng tuần';
+      document.getElementById('student-schedule-weekly-fields').classList.toggle('sm:grid-cols-2', !event);
+      document.getElementById('student-schedule-day').closest('label').classList.toggle('hidden', Boolean(event));
+      document.getElementById('student-schedule-from-wrap').classList.toggle('hidden', Boolean(event));
+      document.getElementById('student-schedule-date-wrap').classList.toggle('hidden', !event);
+      const now = new Date();
+      const today = currentLocalDayKey();
+      document.getElementById('student-schedule-from').value = today;
+      if (event) {
+        document.getElementById('student-schedule-date').value = event.date;
+        document.getElementById('student-schedule-day').value = scheduleDayKeyFromDate(event.date);
+        document.getElementById('student-schedule-start').value = event.startTime;
+        populateStudentScheduleTeacherSelect(event.teacher);
+      } else {
+        document.getElementById('student-schedule-start').value = '15:00';
+        document.getElementById('student-schedule-day').value =
+          ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][now.getDay()];
+        populateStudentScheduleTeacherSelect();
+      }
+      const duration = event
+        ? (Number(event.endTime.slice(0, 2)) * 60 + Number(event.endTime.slice(3, 5)))
+          - (Number(event.startTime.slice(0, 2)) * 60 + Number(event.startTime.slice(3, 5)))
+        : 90;
+      document.getElementById('student-schedule-duration').value = ['45', '60', '90'].includes(String(duration))
+        ? String(duration)
+        : '90';
+      document.getElementById('student-schedule-notes').value = event?.notes || '';
+    }
+
+    function closeStudentScheduleForm() {
+      document.getElementById('student-schedule-form')?.classList.add('hidden');
+      activeScheduleEvent = null;
+    }
+
+    async function saveStudentSchedule(event) {
+      event.preventDefault();
+      if (!activeScheduleStudent) return;
+      const saveButton = document.getElementById('student-schedule-save');
+      const error = document.getElementById('student-schedule-error');
+      const isEditing = Boolean(activeScheduleEvent);
+      error.classList.add('hidden');
+      saveButton.disabled = true;
+      const startTime = document.getElementById('student-schedule-start').value;
+      const duration = Number(document.getElementById('student-schedule-duration').value);
+      const endMinutes = Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5)) + duration;
+      const schedule = {
+        studentId: activeScheduleStudent.id,
+        teacher: document.getElementById('student-schedule-teacher').value,
+        startTime,
+        endTime: `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(endMinutes % 60).padStart(2, '0')}`,
+        notes: document.getElementById('student-schedule-notes').value.trim()
+      };
+      try {
+        if (activeScheduleEvent) {
+          schedule.scheduleType = 'FLEXIBLE';
+          schedule.lessonDate = document.getElementById('student-schedule-date').value;
+          await apiCall('saveSchedule', { schedule, previous: activeScheduleEvent });
+        } else {
+          schedule.scheduleType = 'FIXED';
+          schedule.day = document.getElementById('student-schedule-day').value;
+          schedule.weekdays = [schedule.day];
+          schedule.effectiveFrom = document.getElementById('student-schedule-from').value;
+          await apiCall('saveSchedule', { schedule });
+        }
+        closeStudentScheduleForm();
+        await loadScheduleDirectory();
+        renderStudentScheduleList();
+        showToast(isEditing ? 'Đã đổi ca học.' : 'Đã xếp ca học hàng tuần.');
+      } catch (saveError) {
+        error.textContent = saveError.message || 'Không lưu được lịch học.';
+        error.classList.remove('hidden');
+      } finally {
+        saveButton.disabled = false;
+      }
+    }
+
+    async function cancelStudentSchedule(id, isSeries) {
+      if (!window.confirm(isSeries ? 'Dừng lịch lặp này và các ca tương lai?' : 'Hủy ca học này?')) return;
+      try {
+        if (isSeries) {
+          await apiCall('updateScheduleSeries', { seriesId: id, action: 'END', input: { reason: 'Dừng từ phân công học viên' } });
+        } else {
+          await apiCall('deleteSchedule', { schedule: { id, student: activeScheduleStudent?.name || '' } });
+        }
+        await loadScheduleDirectory();
+        renderStudentScheduleList();
+        showToast(isSeries ? 'Đã dừng lịch lặp.' : 'Đã hủy ca học.');
+      } catch (error) {
+        showToast(`Không thể cập nhật lịch: ${error.message}`, 'error');
+      }
+    }
+
     function renderDirectorTable() {
       const tbody = document.getElementById('director-table-body');
       if (!tbody) return;
@@ -3394,6 +3730,7 @@
             <td class="p-3 border-r text-center font-mono text-xs text-slate-500">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</td>
             <td class="p-3 text-center action-cell">
               <div class="action-buttons">
+                <button type="button" data-open-student-schedule="${escapeHtml(student.id)}" class="action-button action-button--primary">🗓️ Lịch học</button>
                 <button onclick="openEditStudentModal(${idx})" class="action-button action-button--neutral">${renderUiIcon('edit')} Sửa</button>
                 <button onclick="openPaymentPopup('${student.id}')" class="action-button action-button--success">${renderUiIcon('payment')} Thanh toán</button>
                 <button onclick="deleteStudent(${idx})" class="action-button action-button--danger">${renderUiIcon('trash')} Dừng</button>
@@ -4320,6 +4657,46 @@
       document.getElementById('teacher-task-list')?.addEventListener('click', handleTeacherTrackerAction);
       document.getElementById('teacher-priority-student-list')?.addEventListener('click', handleTeacherPriorityStudentAction);
       document.getElementById('teacher-progress-report-form')?.addEventListener('submit', submitTeacherProgressReport);
+      document.getElementById('director-table-body')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-open-student-schedule]');
+        if (button) void openStudentSchedule(button.dataset.openStudentSchedule);
+      });
+      document.getElementById('schedule-student-list')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-open-student-schedule]');
+        if (button) void openStudentSchedule(button.dataset.openStudentSchedule);
+      });
+      document.getElementById('student-schedule-list')?.addEventListener('click', event => {
+        const editButton = event.target.closest('[data-edit-schedule]');
+        if (editButton) {
+          openStudentScheduleForm(editButton.dataset.editSchedule);
+          return;
+        }
+        const cancelButton = event.target.closest('[data-cancel-schedule]');
+        if (cancelButton) {
+          void cancelStudentSchedule(
+            cancelButton.dataset.cancelSchedule,
+            cancelButton.dataset.scheduleSeries === 'true'
+          );
+        }
+      });
+      document.getElementById('student-schedule-add')?.addEventListener('click', () => openStudentScheduleForm());
+      document.getElementById('student-schedule-form')?.addEventListener('submit', saveStudentSchedule);
+      document.getElementById('student-schedule-cancel')?.addEventListener('click', closeStudentScheduleForm);
+      document.getElementById('schedule-student-search')?.addEventListener('input', renderScheduleStudentBrowser);
+      document.getElementById('weekly-schedule-prev')?.addEventListener('click', () => {
+        directorWeekStart.setDate(directorWeekStart.getDate() - 7);
+        renderDirectorWeeklySchedule();
+      });
+      document.getElementById('weekly-schedule-current')?.addEventListener('click', () => {
+        directorWeekStart = new Date();
+        renderDirectorWeeklySchedule();
+      });
+      document.getElementById('weekly-schedule-next')?.addEventListener('click', () => {
+        directorWeekStart.setDate(directorWeekStart.getDate() + 7);
+        renderDirectorWeeklySchedule();
+      });
+      document.getElementById('weekly-schedule-refresh')?.addEventListener('click', loadDirectorWeeklySchedule);
+      document.getElementById('weekly-schedule-search')?.addEventListener('input', renderDirectorWeeklySchedule);
       document.getElementById('teacher-task-toggle')?.addEventListener('click', event => {
         const toggle = event.currentTarget;
         const content = document.getElementById('teacher-task-content');

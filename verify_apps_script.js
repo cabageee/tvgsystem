@@ -19,13 +19,10 @@ const sharedScriptMatch = sharedScript.match(/^<script>\s*([\s\S]*?)\s*<\/script
 assert(sharedScriptMatch, 'Shared Apps Script JavaScript wrapper is invalid.');
 new Function(sharedScriptMatch[1]);
 
-const appScriptSource = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
-const appScriptUrlMatch = appScriptSource.match(/const GOOGLE_APPS_SCRIPT_URL = '([^']+)';/);
-assert(appScriptUrlMatch, 'Apps Script deployment URL is missing from app.js.');
 const staticSchedule = fs.readFileSync(path.join(__dirname, 'schedule.html'), 'utf8');
 assert(
-  staticSchedule.includes(`const API_URL = '${appScriptUrlMatch[1]}';`),
-  'The GitHub Pages schedule must use the configured Apps Script deployment URL.'
+  staticSchedule.includes('window.location.replace("assignments.html")'),
+  'The old standalone schedule page must redirect to student assignments.'
 );
 const scheduleStudentResolver = backend.match(/function scheduleStudentFromInput_\(input\) \{[\s\S]*?\n\}/);
 assert(scheduleStudentResolver, 'Schedule must resolve students using their IDs.');
@@ -48,11 +45,21 @@ assert.strictEqual(
 );
 const scheduleTemplate = fs.readFileSync(path.join(outputDirectory, 'Schedule.html'), 'utf8');
 assert(
-  scheduleTemplate.includes("value: student.id")
-    && scheduleTemplate.includes("studentId: document.getElementById('schedule-student').value")
-    && scheduleTemplate.includes("left.id.localeCompare(right.id, 'vi', { numeric: true })")
-    && scheduleTemplate.includes("const studentLabel = item.studentId ? `${item.studentId} · ${item.student}` : item.student;"),
-  'The schedule must display and order students by ID and save the selected ID.'
+  scheduleTemplate.includes("window.location.replace('?page=assignments')"),
+  'The Apps Script schedule route must redirect to student assignments.'
+);
+const weeklySchedulePage = fs.readFileSync(path.join(outputDirectory, 'WeeklySchedule.html'), 'utf8');
+assert(
+  weeklySchedulePage.includes('id="page-director-weekly-schedule"')
+    && weeklySchedulePage.includes('id="weekly-schedule-grid"')
+    && sharedScript.includes('function renderDirectorWeeklySchedule()'),
+  'The weekly schedule page must render all seven days from the shared schedule data.'
+);
+assert(
+  sharedScript.includes('async function openStudentSchedule(studentId)')
+    && sharedScript.includes('async function saveStudentSchedule(event)')
+    && fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8').includes('modal-student-schedule'),
+  'Student schedules must be manageable from the assignments page using the existing app session.'
 );
 
 const teacherPersonalTaskHelper = sharedScript.match(/function isTeacherPersonalTask\(task\) \{[\s\S]*?\n    \}/);

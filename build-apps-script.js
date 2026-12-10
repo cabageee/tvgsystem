@@ -13,6 +13,7 @@ const pageDefinitions = [
   { key: 'levels', source: 'levels.html', output: 'Levels.html', sharedApp: true },
   { key: 'teacher-attendance', source: 'teacher-attendance.html', output: 'TeacherAttendance.html', sharedApp: true },
   { key: 'change-password', source: 'change-password.html', output: 'ChangePassword.html', sharedApp: true },
+  { key: 'weekly-schedule', source: 'weekly-schedule.html', output: 'WeeklySchedule.html', sharedApp: true },
   { key: 'schedule', source: 'apps-script/Schedule.html', output: 'Schedule.html', sharedApp: false },
   { key: 'executive-tracker', source: 'executive-tracker.html', output: 'ExecutiveTracker.html', sharedApp: false }
 ];
@@ -99,7 +100,8 @@ function createSharedScript() {
       'page-manage-teachers': '?page=teachers',
       'page-manage-levels': '?page=levels',
       'page-teacher-attendance': '?page=teacher-attendance',
-      'page-change-password': '?page=change-password'
+      'page-change-password': '?page=change-password',
+      'page-director-weekly-schedule': '?page=weekly-schedule'
     };`,
     'Apps Script page route links'
   );
@@ -150,6 +152,14 @@ function createBrandLogo() {
 }
 
 function convertPage(page) {
+  if (page.key === 'schedule') {
+    return `<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="UTF-8"><meta http-equiv="refresh" content="0;url=?page=assignments"><title>Chuyển đến Phân công</title></head>
+<body><script>window.location.replace('?page=assignments');</script><a href="?page=assignments">Mở lịch học theo học viên</a></body>
+</html>`;
+  }
+
   let html = readSource(page.source);
 
   html = html.replace(/<link rel="manifest"[^>]*>\s*/i, '');
@@ -220,26 +230,10 @@ function build() {
     fs.writeFileSync(path.join(outputDirectory, page.output), convertPage(page));
   }
 
-  const scheduleSource = readSource(path.join('apps-script', 'Schedule.html'));
-  const appScriptUrlMatch = readSource('app.js').match(/const GOOGLE_APPS_SCRIPT_URL = '([^']+)';/);
-  if (!appScriptUrlMatch) {
-    throw new Error('Could not find the Apps Script deployment URL in app.js.');
-  }
-  const staticScheduleSource = scheduleSource
-    .replace(/<link rel="stylesheet" href="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/font-awesome\/6\.7\.2\/css\/all\.min\.css">/i,
-      '<link rel="stylesheet" href="assets/fontawesome/css/all.min.css">')
-    .replace(/<script>window\.GOOGLE_APPS_SCRIPT_URL\s*=[\s\S]*?<\/script>\s*/gi, '')
-    .replace(/<\?!= include\('SharedStyles'\); \?>/gi,
-      '<link rel="stylesheet" href="tailwind.css">\n  <link rel="stylesheet" href="app.css">')
-    .replace(/<\?!= include\('BrandLogo'\); \?>/gi, '')
-    .replace(/href="\?page=index"/gi, 'href="index.html"');
-  const staticSchedule = replaceRequired(
-    staticScheduleSource,
-    /const API_URL = window\.GOOGLE_APPS_SCRIPT_URL \|\| '';/,
-    `const API_URL = '${appScriptUrlMatch[1]}';`,
-    'static schedule deployment URL'
+  fs.writeFileSync(
+    path.join(__dirname, 'schedule.html'),
+    '<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><meta http-equiv="refresh" content="0;url=assignments.html"><title>Chuyển đến Phân công</title></head><body><script>window.location.replace("assignments.html");</script><a href="assignments.html">Mở lịch học theo học viên</a></body></html>'
   );
-  fs.writeFileSync(path.join(__dirname, 'schedule.html'), staticSchedule);
 
   console.log(`Built ${pageDefinitions.length} Apps Script pages in ${outputDirectory}`);
 }

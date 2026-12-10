@@ -43,6 +43,8 @@ const API_QUEUE_WORKER_PROPERTY_ = 'API_QUEUE_WORKER_ACTIVE';
 const TRACKER_WEEKLY_MAINTENANCE_PROPERTY_ = 'TRACKER_LAST_WEEKLY_MAINTENANCE';
 const STUDENT_ID_SEQUENCE_PROPERTY_ = 'TVG_STUDENT_ID_LAST_NUMBER_V1';
 const STUDENT_ID_RENUMBERED_PROPERTY_ = 'TVG_STUDENT_IDS_RENUMBERED_V1';
+const STUDENT_SCHEDULE_COLUMN_ = 'Lịch học';
+const STUDENT_SCHEDULE_MIGRATION_PROPERTY_ = 'TVG_STUDENT_SCHEDULE_MIGRATED_V1';
 
 function getSpreadsheet() {
   if (SPREADSHEET_ID && SPREADSHEET_ID.trim() !== '') {
@@ -53,11 +55,194 @@ function getSpreadsheet() {
 }
 
 function requireSheet_(name) {
+  if (name === TAB.SCHEDULE) return scheduleStoreSheet_();
   const sheet = getSpreadsheet().getSheetByName(name);
   if (!sheet) {
     throw new Error(`Không tìm thấy sheet "${name}". Hãy chạy action initDatabase một lần để khởi tạo.`);
   }
   return sheet;
+}
+
+function ensureStudentScheduleColumn_(sheet) {
+  const lastColumn = Math.max(Number(sheet.getLastColumn()) || 0, 1);
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
+  const existingColumn = headers.findIndex(value =>
+    String(value || '').trim() === STUDENT_SCHEDULE_COLUMN_
+  );
+  if (existingColumn !== -1) return existingColumn + 1;
+
+  const newColumn = Math.max(lastColumn + 1, 15);
+  const maxColumns = sheet.getMaxColumns();
+  if (maxColumns < newColumn) {
+    sheet.insertColumnsAfter(maxColumns, newColumn - maxColumns);
+  }
+  sheet.getRange(1, newColumn).setValue(STUDENT_SCHEDULE_COLUMN_);
+  return newColumn;
+}
+
+function scheduleStoreRead_() {
+  const sheet = requireSheet_(TAB.STUDENTS);
+  const column = ensureStudentScheduleColumn_(sheet);
+  if (sheet.getLastRow() < 2) return [];
+
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, column).getValues()
+    .reduce((entries, row, index) => {
+      const studentId = String(row[0] || '').trim();
+      const raw = row[column - 1];
+      if (!studentId || !raw) return entries;
+      let stored;
+      try {
+        stored = JSON.parse(String(raw));
+      } catch (error) {
+        throw new Error(`Dữ liệu lịch học của học viên ${studentId} không hợp lệ: ${error.message}`);
+      }
+      if (!Array.isArray(stored)) {
+        throw new Error(`Dữ liệu lịch học của học viên ${studentId} không đúng định dạng.`);
+      }
+      stored.forEach((record, recordIndex) => {
+        if (!record || typeof record !== 'object' || !record.type || !record.fields) {
+          throw new Error(`Bản ghi lịch học ${recordIndex + 1} của học viên ${studentId} không hợp lệ.`);
+        }
+        const values = new Array(SCHEDULE_HEADERS_.length).fill('');
+        values[0] = record.type;
+        Object.keys(record.fields).forEach(header => {
+          const fieldIndex = SCHEDULE_HEADERS_.indexOf(header);
+          if (fieldIndex !== -1) values[fieldIndex] = record.fields[header];
+        });
+        entries.push({ studentId, recordIndex, values });
+      });
+      return entries;
+    }, []);
+}
+
+function scheduleStoreWriteStudent_(studentId, records) {
+  const sheet = requireSheet_(TAB.STUDENTS);
+  const studentRow = findRowById(sheet, studentId);
+  if (!studentRow) throw new Error(`Không tìm thấy học viên ${studentId} để lưu lịch.`);
+  const column = ensureStudentScheduleColumn_(sheet);
+  const packed = records.map(values => {
+    const fields = {};
+    values.forEach((value, index) => {
+      if (value !== '' && value != null) fields[SCHEDULE_HEADERS_[index]] = value;
+    });
+    return { type: String(values[0] || ''), fields };
+  });
+  sheet.getRange(studentRow, column).setValue(JSON.stringify(packed));
+}
+
+function scheduleStoreSheet_() {
+  function readRows() {
+    return [SCHEDULE_HEADERS_].concat(scheduleStoreRead_().map(entry => entry.values));
+  }
+
+  function writeCell(rowNumber, column, value) {
+    if (rowNumber < 2) throw new Error('Không thể chỉnh sửa tiêu đề dữ liệu lịch.');
+    const entries = scheduleStoreRead_();
+    const entry = entries[rowNumber - 2];
+    if (!entry || column < 1 || column > SCHEDULE_HEADERS_.length) {
+      throw new Error('Không tìm thấy bản ghi lịch cần cập nhật.');
+    }
+    entry.values[column - 1] = value;
+    const studentRecords = entries
+      .filter(item => item.studentId === entry.studentId)
+      .map(item => item.values);
+    scheduleStoreWriteStudent_(entry.studentId, studentRecords);
+  }
+
+  return {
+    getLastRow() {
+      return scheduleStoreRead_().length + 1;
+    },
+    getDataRange() {
+      return { getValues: readRows };
+    },
+    getRange(row, column, numRows, numColumns) {
+      return {
+        getValues() {
+          const rows = readRows();
+          const height = numRows || 1;
+          const width = numColumns || SCHEDULE_HEADERS_.length - column + 1;
+          return Array.from({ length: height }, (_value, rowIndex) =>
+            Array.from({ length: width }, (_cell, columnIndex) =>
+              (rows[row - 1 + rowIndex] || [])[column - 1 + columnIndex] || ''
+            )
+          );
+        },
+        getValue() {
+          return this.getValues()[0][0];
+        },
+        setValue(value) {
+          writeCell(row, column, value);
+        },
+        setValues(values) {
+          values.forEach((valuesRow, rowIndex) => valuesRow.forEach((value, columnIndex) =>
+            writeCell(row + rowIndex, column + columnIndex, value)
+          ));
+        }
+      };
+    },
+    appendRow(values) {
+      const record = values.slice(0, SCHEDULE_HEADERS_.length);
+      while (record.length < SCHEDULE_HEADERS_.length) record.push('');
+      let studentId = String(record[2] || '').trim();
+      if (!studentId) {
+        const reference = String(record[4] || record[14] || '').trim();
+        const existing = scheduleStoreRead_().find(entry =>
+          entry.values[1] === reference || entry.values[4] === reference
+        );
+        if (existing) studentId = existing.studentId;
+      }
+      if (!studentId) throw new Error('Không xác định được học viên cho bản ghi lịch.');
+      const sheet = requireSheet_(TAB.STUDENTS);
+      const studentRow = findRowById(sheet, studentId);
+      if (!studentRow) throw new Error(`Không tìm thấy học viên ${studentId} để lưu lịch.`);
+      const column = ensureStudentScheduleColumn_(sheet);
+      const raw = sheet.getRange(studentRow, column).getValue();
+      let stored = [];
+      if (raw) {
+        try {
+          stored = JSON.parse(String(raw));
+        } catch (error) {
+          throw new Error(`Dữ liệu lịch học của học viên ${studentId} không hợp lệ: ${error.message}`);
+        }
+        if (!Array.isArray(stored)) {
+          throw new Error(`Dữ liệu lịch học của học viên ${studentId} không đúng định dạng.`);
+        }
+      }
+      if (stored.some(item => item && item.type === record[0]
+        && String(item.fields && item.fields.ID || '') === String(record[1] || ''))) return;
+      const fields = {};
+      record.forEach((value, index) => {
+        if (value !== '' && value != null) fields[SCHEDULE_HEADERS_[index]] = value;
+      });
+      stored.push({ type: String(record[0] || ''), fields });
+      sheet.getRange(studentRow, column).setValue(JSON.stringify(stored));
+    }
+  };
+}
+
+function migrateLegacyScheduleData_(spreadsheet) {
+  const properties = PropertiesService.getScriptProperties();
+  if (properties.getProperty(STUDENT_SCHEDULE_MIGRATION_PROPERTY_) === 'true') return;
+  const source = spreadsheet.getSheetByName(TAB.SCHEDULE);
+  if (!source || source.getLastRow() < 2) return;
+
+  const rows = source.getRange(2, 1, source.getLastRow() - 1, SCHEDULE_HEADERS_.length).getValues();
+  const destination = scheduleStoreSheet_();
+  rows.forEach(row => {
+    const type = String(row[0] || '');
+    if (!['SERIES', 'EVENT', 'EXCEPTION', 'AUDIT', 'NOTIFICATION'].includes(type)) return;
+    if (!row[2]) {
+      const reference = String(type === 'EXCEPTION' ? row[4] : row[14] || '').trim();
+      const related = rows.find(item =>
+        String(item[1] || '') === reference || String(item[4] || '') === reference
+      );
+      if (!related) return;
+      row[2] = related[2];
+    }
+    destination.appendRow(row);
+  });
+  properties.setProperty(STUDENT_SCHEDULE_MIGRATION_PROPERTY_, 'true');
 }
 
 
@@ -368,10 +553,6 @@ function initDatabase() {
         'ID', 'Trợ Giảng', 'Loại đơn', 'Ngày', 'Giờ bắt đầu', 'Giờ kết thúc',
         'Lý do / nội dung', 'Trạng thái', 'Người duyệt', 'Ghi chú duyệt', 'Ngày tạo'
       ]
-    },
-    {
-      name: TAB.SCHEDULE,
-      headers: SCHEDULE_HEADERS_
     }
   ];
 
@@ -411,7 +592,7 @@ function initDatabase() {
     sheet.setFrozenRows(1);
   });
 
-  migrateLegacyScheduleSheets_(ss);
+  migrateLegacyScheduleData_(ss);
   protectAttendanceSheet_(ss.getSheetByName(TAB.ATTENDANCE));
 
   return {
@@ -451,6 +632,8 @@ const API_WRITE_ACTIONS_ = new Set([
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
   'addTeacher', 'deleteTeacher', 'initDatabase',
+  'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
+  'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries',
   'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
   'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
@@ -945,77 +1128,6 @@ function scheduleRecordRow_(recordType, fields) {
 
 function scheduleAppendRecord_(recordType, fields) {
   requireSheet_(TAB.SCHEDULE).appendRow(scheduleRecordRow_(recordType, fields));
-}
-
-function migrateLegacyScheduleSheets_(spreadsheet) {
-  const legacySheets = [
-    { name: 'ScheduleSeries', type: 'SERIES' },
-    { name: 'ScheduleEvents', type: 'EVENT' },
-    { name: 'ScheduleExceptions', type: 'EXCEPTION' },
-    { name: 'ScheduleAudit', type: 'AUDIT' },
-    { name: 'ScheduleNotifications', type: 'NOTIFICATION' }
-  ];
-  const destination = requireSheet_(TAB.SCHEDULE);
-
-  legacySheets.forEach(legacy => {
-    const source = spreadsheet.getSheetByName(legacy.name);
-    if (!source) return;
-    const values = source.getDataRange().getValues();
-    const existing = destination.getLastRow() > 1
-      ? destination.getRange(2, 1, destination.getLastRow() - 1, SCHEDULE_HEADERS_.length).getValues()
-      : [];
-    const existingKeys = new Set(existing.map(row => `${row[0]}:${row[1]}`));
-    const migratedRows = [];
-
-    values.slice(1).forEach(row => {
-      if (!row.some(value => value !== '' && value != null)) return;
-      const id = String(row[0] || '').trim();
-      if (!id || existingKeys.has(`${legacy.type}:${id}`)) return;
-      let fields;
-      if (legacy.type === 'SERIES') {
-        fields = {
-          'ID': id, 'Student ID': row[1], 'TA ID': row[2], 'Series ID': id,
-          'Schedule Type': row[3], 'Start Time': row[4], 'End Time': row[5],
-          'Weekdays JSON': row[6], 'Effective From': row[7], 'Effective Until': row[8],
-          'Status': row[9], 'Created By': row[10], 'Created At': row[11], 'Updated At': row[12]
-        };
-      } else if (legacy.type === 'EVENT') {
-        fields = {
-          'ID': id, 'Student ID': row[1], 'TA ID': row[2], 'Series ID': row[3],
-          'Schedule Type': row[4], 'Lesson Date': row[5], 'Start Time': row[6],
-          'End Time': row[7], 'Status': row[8], 'Notes': row[9], 'Created By': row[10],
-          'Created At': row[11], 'Updated At': row[12], 'Original Event ID': row[13]
-        };
-      } else if (legacy.type === 'EXCEPTION') {
-        fields = {
-          'ID': id, 'Series ID': row[1], 'Original Date': row[2], 'Action': row[3],
-          'Replacement Event ID': row[4], 'Reason': row[5], 'Created By': row[6], 'Created At': row[7]
-        };
-      } else if (legacy.type === 'AUDIT') {
-        fields = {
-          'ID': id, 'Original Event ID': row[1], 'Action': row[2], 'Old Data': row[3],
-          'New Data': row[4], 'Created By': row[5], 'Created At': row[6]
-        };
-      } else {
-        fields = {
-          'ID': id, 'Recipient ID': row[1], 'Original Event ID': row[2],
-          'Notification Type': row[3], 'Message': row[4], 'Is Read': row[5], 'Created At': row[6]
-        };
-      }
-      migratedRows.push(scheduleRecordRow_(legacy.type, fields));
-      existingKeys.add(`${legacy.type}:${id}`);
-    });
-
-    if (migratedRows.length) {
-      destination.getRange(
-        destination.getLastRow() + 1,
-        1,
-        migratedRows.length,
-        SCHEDULE_HEADERS_.length
-      ).setValues(migratedRows);
-    }
-    spreadsheet.deleteSheet(source);
-  });
 }
 
 function trackerTeacherCanAccessStudent_(actor, studentId) {
@@ -1532,6 +1644,11 @@ function scheduleSave_(token, schedule, previous) {
     const sheet = requireSheet_(TAB.SCHEDULE);
     const row = scheduleEventRows_(actor).find(item => item.id === String(previous.id));
     if (!row) throw new Error('Không tìm thấy buổi học cần chỉnh sửa.');
+    const targetTA = String(input.teacher || row.taId || '').trim();
+    const validTeachers = readTeachers(requireSheet_(TAB.TEACHERS)).map(teacher => teacher.name);
+    if (!targetTA || (targetTA !== actor.name && !validTeachers.includes(targetTA))) {
+      throw new Error('Trợ giảng được chọn không hợp lệ.');
+    }
     const oldData = {
       studentId: row.studentId, taId: row.taId, lessonDate: row.lessonDate,
       startTime: row.startTime, endTime: row.endTime, status: row.status
@@ -1558,20 +1675,27 @@ function scheduleSave_(token, schedule, previous) {
     };
     const check = scheduleCheckConflict_(token, {
       ...request,
-      teacher: row.taId,
-      taName: row.taId
+      teacher: targetTA,
+      taName: targetTA
     }, row.id);
     if (check.status !== 'success') throw new Error('Schedule Conflict Detected');
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('Student ID')).setValue(student.id);
+    sheet.getRange(row.rowNumber, scheduleColumnIndex_('TA ID')).setValue(targetTA);
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('Lesson Date')).setValue(lessonDate);
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('Start Time')).setValue(startTime);
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('End Time')).setValue(endTime);
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('Notes')).setValue(String(input.notes || row.notes).slice(0, 2000));
     sheet.getRange(row.rowNumber, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
-    const newData = { studentId: student.id, taId: row.taId, lessonDate, startTime, endTime, status: row.status };
+    const newData = { studentId: student.id, taId: targetTA, lessonDate, startTime, endTime, status: row.status };
     scheduleAudit_(row.id, 'UPDATE', oldData, newData, actor);
     scheduleNotify_(actor.role === 'teacher' ? 'Giám đốc' : actor.name, row.id, 'UPDATED', `Lịch học ${student.name} đã được cập nhật.`);
     return { status: 'success', message: 'Đã cập nhật lịch học.' };
+  }
+
+  const targetTA = String(input.teacher || input.taName || actor.name || '').trim();
+  const validTeachers = readTeachers(requireSheet_(TAB.TEACHERS)).map(teacher => teacher.name);
+  if (!targetTA || (targetTA !== actor.name && !validTeachers.includes(targetTA))) {
+    throw new Error('Trợ giảng được chọn không hợp lệ.');
   }
 
   if (scheduleType === 'FLEXIBLE') {
@@ -1579,7 +1703,7 @@ function scheduleSave_(token, schedule, previous) {
     if (!trackerValidDate_(lessonDate)) throw new Error('Ngày học linh hoạt không hợp lệ.');
     const check = scheduleCheckConflict_(token, {
       studentId: student.id, scheduleType: 'FLEXIBLE',
-      lessonDate, startTime, endTime
+      lessonDate, startTime, endTime, teacher: targetTA
     });
     if (check.status !== 'success') {
       throw new Error(check.conflicts && check.conflicts[0]
@@ -1589,14 +1713,14 @@ function scheduleSave_(token, schedule, previous) {
     const eventId = Utilities.getUuid();
     const now = new Date().toISOString();
     scheduleAppendRecord_('EVENT', {
-      'ID': eventId, 'Student ID': student.id, 'TA ID': actor.name,
+      'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
       'Schedule Type': 'FLEXIBLE', 'Lesson Date': lessonDate,
       'Start Time': startTime, 'End Time': endTime, 'Status': 'SCHEDULED',
       'Notes': String(input.notes || '').slice(0, 2000),
       'Created By': actor.name, 'Created At': now, 'Updated At': now
     });
     scheduleAudit_(eventId, 'CREATE', null, {
-      studentId: student.id, taId: actor.name, lessonDate, startTime, endTime,
+      studentId: student.id, taId: targetTA, lessonDate, startTime, endTime,
       scheduleType: 'FLEXIBLE'
     }, actor);
     scheduleNotify_(actor.role === 'teacher' ? 'Giám đốc' : actor.name, eventId, 'CREATED',
@@ -1617,7 +1741,7 @@ function scheduleSave_(token, schedule, previous) {
 
   const check = scheduleCheckConflict_(token, {
     studentId: student.id, scheduleType: 'FIXED', weekdays,
-    effectiveFrom, effectiveUntil, startTime, endTime
+    effectiveFrom, effectiveUntil, startTime, endTime, teacher: targetTA
   });
   if (check.status !== 'success') {
     throw new Error(check.conflicts && check.conflicts[0]
@@ -1628,7 +1752,7 @@ function scheduleSave_(token, schedule, previous) {
   const seriesId = Utilities.getUuid();
   const now = new Date().toISOString();
   scheduleAppendRecord_('SERIES', {
-    'ID': seriesId, 'Student ID': student.id, 'TA ID': actor.name,
+    'ID': seriesId, 'Student ID': student.id, 'TA ID': targetTA,
     'Series ID': seriesId, 'Schedule Type': 'FIXED',
     'Start Time': startTime, 'End Time': endTime,
     'Weekdays JSON': JSON.stringify(weekdays),
@@ -1651,14 +1775,14 @@ function scheduleSave_(token, schedule, previous) {
       if (duplicate) return;
       const eventId = Utilities.getUuid();
       scheduleAppendRecord_('EVENT', {
-        'ID': eventId, 'Student ID': student.id, 'TA ID': actor.name,
+        'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
         'Series ID': seriesId, 'Schedule Type': 'FIXED',
         'Lesson Date': lessonDate, 'Start Time': startTime, 'End Time': endTime,
         'Status': 'SCHEDULED', 'Notes': String(input.notes || '').slice(0, 2000),
         'Created By': actor.name, 'Created At': now, 'Updated At': now
       });
       scheduleAudit_(eventId, 'CREATE', null, {
-        seriesId, studentId: student.id, taId: actor.name,
+        seriesId, studentId: student.id, taId: targetTA,
         lessonDate, startTime, endTime, scheduleType: 'FIXED'
       }, actor);
       generated++;
@@ -1775,7 +1899,16 @@ function scheduleUpdateSeries_(token, seriesId, action, input) {
   sheet.getRange(rowNumber, scheduleColumnIndex_('Status')).setValue(nextStatus);
   sheet.getRange(rowNumber, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
   if (value === 'END') {
-    sheet.getRange(rowNumber, scheduleColumnIndex_('Effective Until')).setValue(formatDate(new Date()));
+    const today = formatDate(new Date());
+    sheet.getRange(rowNumber, scheduleColumnIndex_('Effective Until')).setValue(today);
+    values.forEach((eventRow, index) => {
+      if (eventRow[0] !== 'EVENT'
+        || String(eventRow[4] || '') !== String(seriesId || '')
+        || scheduleFormatDateValue_(eventRow[6]) <= today
+        || String(eventRow[9] || '') !== 'SCHEDULED') return;
+      sheet.getRange(index + 2, scheduleColumnIndex_('Status')).setValue('CANCELLED');
+      sheet.getRange(index + 2, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
+    });
   }
   scheduleAudit_(String(seriesId || ''), `SERIES_${value}`, { status: oldStatus }, {
     status: nextStatus, reason: String(input && input.reason || '').slice(0, 1000)

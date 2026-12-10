@@ -431,18 +431,19 @@
       
 
       <section id="page-director-list" class="hidden space-y-4">
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200 gap-3">
+        <div id="director-assignment-admin-actions" class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-200 gap-3">
           <div>
             <h2 class="text-sm sm:text-base font-bold text-slate-800">Quản Lý Phân Công Trợ Giảng</h2>
             <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5">Tích chọn trợ giảng phụ trách từng học viên</p>
           </div>
           <div class="assignment-quick-actions flex flex-wrap gap-2 w-full sm:w-auto">
+            <button type="button" onclick="showPage('page-director-weekly-schedule')" class="flex-1 sm:flex-none rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow hover:bg-emerald-800">🗓️ Lịch tuần</button>
             <button onclick="openAddStudentModal()" class="flex-1 sm:flex-none bg-[#8B1515] hover:bg-red-900 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow active:scale-[0.98]">➕ Thêm HV</button>
             <button onclick="showPage('page-manage-levels')" class="flex-1 sm:flex-none bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded-xl text-xs font-semibold shadow active:scale-[0.98]">📚 Cấp Độ Lớp</button>
             <button onclick="showPage('page-manage-teachers')" class="flex-1 sm:flex-none bg-slate-800 hover:bg-slate-900 text-white px-3 py-2 rounded-xl text-xs font-semibold shadow active:scale-[0.98]">⚙ Danh Sách Trợ Giảng</button>
           </div>
         </div>
-        <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+        <div id="director-assignment-admin-filters" class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
             <label class="flex items-center gap-2 border border-slate-200 rounded-xl px-3 bg-slate-50 sm:col-span-2 xl:col-span-2">
               <span class="text-slate-400 text-sm" aria-hidden="true">🔍</span>
@@ -455,7 +456,7 @@
           </div>
           <div id="director-assignment-summary" aria-live="polite" class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500"></div>
         </div>
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden table-responsive">
+        <div id="director-assignment-admin-table" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden table-responsive">
           <table class="w-full text-left text-sm border-collapse min-w-[850px]">
             <thead class="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold uppercase text-[10px] sm:text-xs sticky top-0 z-20 shadow-sm">
               <tr>
@@ -471,7 +472,71 @@
             <tbody id="director-table-body" class="divide-y divide-slate-100"></tbody>
           </table>
         </div>
+        <section id="schedule-student-browser" class="hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 class="text-sm font-bold text-slate-800">Lịch học theo học viên</h2>
+              <p class="mt-1 text-[11px] text-slate-500">Chọn học viên để xem hoặc chỉnh ca học. Không cần đăng nhập lại.</p>
+            </div>
+            <input id="schedule-student-search" type="search" placeholder="Tìm mã hoặc tên học viên..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:max-w-xs">
+          </div>
+          <div id="schedule-student-list" class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"></div>
+          <p id="schedule-student-empty" class="hidden py-6 text-center text-xs text-slate-500">Không có học viên phù hợp.</p>
+        </section>
       </section>
+
+      <div id="modal-student-schedule" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[70] flex items-center justify-center p-3 sm:p-4">
+        <section class="w-full max-w-xl max-h-[92vh] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl flex flex-col">
+          <header class="flex items-center justify-between bg-[#8B1515] px-4 py-3 text-white">
+            <div>
+              <h2 id="student-schedule-title" class="text-sm font-bold">Lịch học</h2>
+              <p id="student-schedule-subtitle" class="mt-0.5 text-[11px] text-white/80"></p>
+            </div>
+            <button type="button" onclick="closeModal('modal-student-schedule')" aria-label="Đóng" class="px-2 text-2xl leading-none text-white/80 hover:text-white">&times;</button>
+          </header>
+          <div class="space-y-3 overflow-y-auto p-4">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-bold text-slate-700">Các ca đã xếp</p>
+              <button id="student-schedule-add" type="button" class="rounded-lg bg-[#8B1515] px-3 py-2 text-[11px] font-bold text-white hover:bg-red-900">+ Xếp ca hàng tuần</button>
+            </div>
+            <div id="student-schedule-list" class="space-y-2"></div>
+            <p id="student-schedule-empty" class="hidden rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">Chưa có ca học. Bấm “Xếp ca hàng tuần” để thêm.</p>
+            <form id="student-schedule-form" class="hidden space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p id="student-schedule-form-title" class="text-xs font-bold text-slate-800">Xếp ca hàng tuần</p>
+              <div id="student-schedule-weekly-fields" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label class="text-[11px] font-semibold text-slate-600">Thứ
+                  <select id="student-schedule-day" required class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal">
+                    <option value="MON">Thứ 2</option><option value="TUE">Thứ 3</option><option value="WED">Thứ 4</option><option value="THU">Thứ 5</option><option value="FRI">Thứ 6</option><option value="SAT">Thứ 7</option><option value="SUN">Chủ nhật</option>
+                  </select>
+                </label>
+                <label id="student-schedule-date-wrap" class="hidden text-[11px] font-semibold text-slate-600">Ngày học
+                  <input id="student-schedule-date" type="date" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal">
+                </label>
+                <label class="text-[11px] font-semibold text-slate-600">Trợ giảng
+                  <select id="student-schedule-teacher" required class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal"></select>
+                </label>
+                <label class="text-[11px] font-semibold text-slate-600">Giờ bắt đầu
+                  <input id="student-schedule-start" type="time" required class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal">
+                </label>
+                <label class="text-[11px] font-semibold text-slate-600">Thời lượng
+                  <select id="student-schedule-duration" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal"><option value="45">45 phút</option><option value="60">60 phút</option><option value="90" selected>90 phút</option></select>
+                </label>
+                <label id="student-schedule-from-wrap" class="text-[11px] font-semibold text-slate-600">Bắt đầu từ
+                  <input id="student-schedule-from" type="date" required class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal">
+                </label>
+              </div>
+              <label class="block text-[11px] font-semibold text-slate-600">Ghi chú
+                <input id="student-schedule-notes" maxlength="500" class="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-normal" placeholder="Không bắt buộc">
+              </label>
+              <p id="student-schedule-error" class="hidden rounded-lg border border-red-200 bg-red-50 p-2 text-[11px] font-semibold text-red-700"></p>
+              <div class="flex justify-end gap-2">
+                <button id="student-schedule-cancel" type="button" class="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-600">Hủy</button>
+                <button id="student-schedule-save" type="submit" class="rounded-lg bg-[#8B1515] px-3 py-2 text-[11px] font-bold text-white">Lưu ca</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
 
       
 
