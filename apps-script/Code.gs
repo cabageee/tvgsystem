@@ -895,13 +895,12 @@ function handleApiAction(payload) {
 function authorizeLegacyApiAction_(actor, action, payload) {
   if (action === 'getData' || action === 'getAllData') return;
   if (action === 'getNextStudentId') return;
-  if (action === 'getSchedule') return;
-  if (action === 'getScheduleConflict') return;
   if ([
-    'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
-    'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
+    'getSchedule', 'getScheduleConflict', 'saveSchedule', 'deleteSchedule',
+    'updateScheduleAttendance', 'createMakeupSchedule', 'skipScheduleOccurrence',
+    'updateScheduleSeries'
   ].includes(action)) {
-    if (actor.role === 'director' || actor.role === 'manager' || actor.role === 'teacher') return;
+    return;
   }
 
   if (action === 'addStudent') {
@@ -929,15 +928,15 @@ function authorizeLegacyApiAction_(actor, action, payload) {
     throw new Error('Bạn chỉ có thể gia hạn học viên được phân công cho mình.');
   }
 
-  if (action === 'updateStudentInfo' && actor.role !== 'director') {
+  if (action === 'updateStudentInfo' && actor.role === 'manager') {
     const student = payload.student || {};
     const keys = Object.keys(student).filter(key => key !== 'id');
-    if (keys.length === 1 && keys[0] === 'avatar'
+    if (keys.length === 1 && ['avatar', 'classType'].includes(keys[0])
       && trackerTeacherCanAccessStudent_(actor, student.id)) return;
   }
 
   if (actor.role === 'manager'
-    && ['update_assistants', 'updateStudentInfo', 'addTeacher', 'deleteTeacher', 'addLevel', 'deleteLevel'].includes(action)) {
+    && ['update_assistants', 'addTeacher', 'deleteTeacher', 'addLevel', 'deleteLevel'].includes(action)) {
     return;
   }
 
@@ -1288,8 +1287,7 @@ function scheduleStudentFromInput_(input) {
 
 function scheduleActorCanManageStudent_(actor, student) {
   if (!actor || !student) return false;
-  if (actor.role === 'director' || actor.role === 'manager') return true;
-  return actor.role === 'teacher' && student.assistants.indexOf(actor.name) !== -1;
+  return true;
 }
 
 function scheduleEventRows_(actor) {
@@ -1472,15 +1470,9 @@ function scheduleGet_(token) {
     name: String(row[1] || '').trim(),
     level: String(row[4] || '').trim(),
     assistants: splitAssistants(row[12])
-  })).filter(student => {
-    if (actor.role === 'director' || actor.role === 'manager') return true;
-    return actor.role === 'teacher' && student.assistants.indexOf(actor.name) !== -1;
-  });
+  })).filter(student => scheduleActorCanManageStudent_(actor, student));
 
-  const events = scheduleEventRows_(actor).filter(item => {
-    if (actor.role === 'director' || actor.role === 'manager') return true;
-    return item.taId === actor.name;
-  }).map(item => {
+  const events = scheduleEventRows_(actor).map(item => {
     const student = scheduleStudentById_(item.studentId);
     const date = item.lessonDate ? new Date(`${item.lessonDate}T12:00:00`) : null;
     const dayKey = date && !isNaN(date.getTime()) ? ['SUN','MON','TUE','WED','THU','FRI','SAT'][date.getDay()] : '';
@@ -1561,9 +1553,6 @@ function scheduleSave_(token, schedule, previous) {
     const sheet = requireSheet_(TAB.SCHEDULE);
     const row = scheduleEventRows_(actor).find(item => item.id === String(previous.id));
     if (!row) throw new Error('Không tìm thấy buổi học cần chỉnh sửa.');
-    if (actor.role === 'teacher' && row.taId !== actor.name) {
-      throw new Error('Bạn không được sửa lịch của trợ giảng khác.');
-    }
     const oldData = {
       studentId: row.studentId, taId: row.taId, lessonDate: row.lessonDate,
       startTime: row.startTime, endTime: row.endTime, status: row.status
@@ -1707,9 +1696,6 @@ function scheduleDelete_(token, schedule) {
   const eventRows = scheduleEventRows_(actor);
   const event = eventRows.find(row => row.id === String(item.id || ''));
   if (!event) throw new Error('Không tìm thấy buổi học cần hủy.');
-  if (actor.role === 'teacher' && event.taId !== actor.name) {
-    throw new Error('Bạn không được hủy lịch của trợ giảng khác.');
-  }
   const sheet = requireSheet_(TAB.SCHEDULE);
   const oldData = { status: event.status };
   sheet.getRange(event.rowNumber, scheduleColumnIndex_('Status')).setValue('CANCELLED');
@@ -1724,9 +1710,6 @@ function scheduleUpdateAttendance_(token, eventId, status) {
   const actor = trackerActor_(token);
   const event = scheduleEventRows_(actor).find(item => item.id === String(eventId || ''));
   if (!event) throw new Error('Không tìm thấy buổi học.');
-  if (actor.role === 'teacher' && event.taId !== actor.name) {
-    throw new Error('Bạn không được cập nhật điểm danh buổi học của trợ giảng khác.');
-  }
   const allowed = ['SCHEDULED','PRESENT','ABSENT','CANCELLED','MAKEUP','COMPLETED'];
   const nextStatus = String(status || '').toUpperCase();
   if (!allowed.includes(nextStatus)) throw new Error('Trạng thái điểm danh không hợp lệ.');
@@ -1782,9 +1765,6 @@ function scheduleSkipOccurrence_(token, eventId, reason) {
   const actor = trackerActor_(token);
   const event = scheduleEventRows_(actor).find(item => item.id === String(eventId || ''));
   if (!event) throw new Error('Không tìm thấy buổi học.');
-  if (actor.role === 'teacher' && event.taId !== actor.name) {
-    throw new Error('Bạn không được bỏ buổi học của trợ giảng khác.');
-  }
   const sheet = requireSheet_(TAB.SCHEDULE);
   sheet.getRange(event.rowNumber, scheduleColumnIndex_('Status')).setValue('SKIPPED');
   sheet.getRange(event.rowNumber, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
@@ -1811,9 +1791,6 @@ function scheduleUpdateSeries_(token, seriesId, action, input) {
   if (found === -1) throw new Error('Không tìm thấy chuỗi lịch.');
   const rowNumber = found + 2;
   const row = values[found];
-  if (actor.role === 'teacher' && String(row[3] || '') !== actor.name) {
-    throw new Error('Bạn không được thay đổi chuỗi lịch của trợ giảng khác.');
-  }
   const oldStatus = String(row[9] || '');
   const nextStatus = value === 'PAUSE' ? 'PAUSED' : value === 'END' ? 'ENDED' : 'ACTIVE';
   sheet.getRange(rowNumber, scheduleColumnIndex_('Status')).setValue(nextStatus);
@@ -2630,7 +2607,8 @@ function trackerReviewTask_(token, taskId, decision, note) {
     }
   }
   const manager = trackerManager_();
-  if (actor.role === 'manager' && task.createdBy !== actor.name && task.assignees.indexOf(actor.name) === -1 && manager !== actor.name) {
+  if (actor.role === 'manager' && task.createdBy !== actor.name
+    && task.assignees.indexOf(actor.name) === -1 && manager !== actor.name) {
     throw new Error('Bạn không có quyền duyệt nhiệm vụ này.');
   }
   const row = task.rowNumber;
@@ -2691,11 +2669,10 @@ function trackerDeleteTask_(token, taskId) {
   const sheet = requireSheet_(TAB.TRACKER_TASKS);
   const task = trackerTaskRecords_().find(item => item.id === String(taskId || ''));
   if (!task) throw new Error('Không tìm thấy nhiệm vụ cần xóa.');
-  const priority = Number(task.priority);
   const isPersonalTask = trackerIsPersonalTask_(task);
   const assignedToActor = task.assignees.indexOf(actor.name) !== -1;
   const canDelete = actor.role === 'director'
-    || (actor.role === 'manager' && task.createdBy === actor.name && priority >= 2)
+    || (actor.role === 'manager' && task.createdBy === actor.name && Number(task.priority) >= 2)
     || (actor.role === 'teacher' && isPersonalTask && assignedToActor && task.createdBy === actor.name);
   if (!canDelete) {
     throw new Error(actor.role === 'teacher'

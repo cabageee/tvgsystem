@@ -566,6 +566,7 @@
             <p class="text-xs text-emerald-100 mt-1">Bấm “Điểm danh hôm nay” trên thẻ học viên để ghi nhận nhanh, không cần nhập ngày.</p>
           </div>
           <div class="flex items-center gap-2 w-full sm:w-auto">
+            <button type="button" onclick="showPage('page-schedule')" class="flex-1 sm:flex-none bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🗓️ Toàn lịch tuần / chỉnh ca</button>
             <button onclick="fetchDataFromGoogleSheet(true)" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🔄 Làm mới</button>
             <button onclick="openAddStudentModal()" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">➕ Thêm HV</button>
             <button id="teacher-manager-assignment-link" type="button" onclick="showPage('page-director-list')" class="hidden flex-1 sm:flex-none bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">📋 Phân công</button>

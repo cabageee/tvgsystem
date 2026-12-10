@@ -466,14 +466,36 @@ assert.throws(
   /Chỉ Giám đốc/,
   'Teachers must not edit student profile data.'
 );
+const originalManagerStudentAccessCheck = context.trackerTeacherCanAccessStudent_;
+context.trackerTeacherCanAccessStudent_ = () => true;
 assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(
     { name: 'Manager', role: 'manager' },
     'updateStudentInfo',
     { student: { id: 'HV001', classType: 'Combo' } }
   ),
-  'Managers must be able to switch a student class type.'
+  'Managers must be able to update the class type of an assigned student.'
 );
+context.trackerTeacherCanAccessStudent_ = () => false;
+assert.throws(
+  () => context.authorizeLegacyApiAction_(
+    { name: 'Manager', role: 'manager' },
+    'updateStudentInfo',
+    { student: { id: 'HV999', classType: 'Combo' } }
+  ),
+  /Chỉ Giám đốc/,
+  'Managers must not update a student outside their assignment.'
+);
+assert.throws(
+  () => context.authorizeLegacyApiAction_(
+    { name: 'Manager', role: 'manager' },
+    'updateFeeStatus',
+    { studentId: 'HV999' }
+  ),
+  /Chỉ Giám đốc/,
+  'Managers must not directly change fee status.'
+);
+context.trackerTeacherCanAccessStudent_ = originalManagerStudentAccessCheck;
 const originalTeacherAccessCheck = context.trackerTeacherCanAccessStudent_;
 context.trackerTeacherCanAccessStudent_ = (_actor, studentId) => studentId === 'HV001';
 assert.doesNotThrow(
@@ -771,6 +793,76 @@ assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(teacherActor, 'updateAttendance', { studentId: 'HV001' }),
   'Assigned teachers must be able to edit attendance.'
 );
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(teacherActor, 'saveSchedule', {}),
+  'Teaching assistants must be able to save schedule changes.'
+);
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'saveSchedule', {}),
+  'Managers must be able to save schedule changes without role-based restrictions.'
+);
+assert.strictEqual(
+  context.scheduleActorCanManageStudent_(teacherActor, { assistants: ['Someone else'] }),
+  true,
+  'Teaching assistants must be able to manage schedules for any student.'
+);
+const originalScheduleRequireSheet = context.requireSheet_;
+const originalScheduleTrackerActor = context.trackerActor_;
+const scheduleStudentSheet = makeSheet([
+  ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
+  ['HV001', 'A', '', '', 'L1', '', '', '', '', '', '', '', 'Someone else'],
+  ['HV002', 'B', '', '', 'L2', '', '', '', '', '', '', '', 'Other TA']
+]);
+const scheduleEvent = context.scheduleRecordRow_('EVENT', {
+  ID: 'event-other-ta',
+  'Student ID': 'HV002',
+  'TA ID': 'Other TA',
+  'Schedule Type': 'FIXED',
+  'Lesson Date': '2026-12-11',
+  'Start Time': '09:00',
+  'End Time': '10:00',
+  Status: 'SCHEDULED'
+});
+const scheduleSheet = makeSheet([
+  context.scheduleRecordRow_('HEADER', {}),
+  scheduleEvent
+]);
+context.requireSheet_ = name => name === 'ThongTinHocSinh' ? scheduleStudentSheet : scheduleSheet;
+context.trackerActor_ = () => teacherActor;
+const teacherSchedule = context.scheduleGet_('teacher-token');
+assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students in the schedule interface.');
+assert.strictEqual(teacherSchedule.schedule.length, 1, 'Assistants must see all assistants’ scheduled lessons.');
+assert.strictEqual(teacherSchedule.schedule[0].teacher, 'Other TA');
+context.trackerActor_ = () => managerActor;
+const managerSchedule = context.scheduleGet_('manager-token');
+assert.strictEqual(managerSchedule.students.length, 2, 'Managers must see all students in the schedule interface.');
+assert.strictEqual(managerSchedule.schedule.length, 1, 'Managers must see all assistants’ scheduled lessons.');
+const originalScheduleAudit = context.scheduleAudit_;
+const originalScheduleNotify = context.scheduleNotify_;
+context.scheduleAudit_ = () => {};
+context.scheduleNotify_ = () => {};
+context.trackerActor_ = () => teacherActor;
+const teacherScheduleSave = context.scheduleSave_('teacher-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV001',
+  lessonDate: '2099-12-30',
+  startTime: '15:00',
+  endTime: '16:30'
+});
+assert.strictEqual(teacherScheduleSave.status, 'success', 'Assistants must be able to add schedules for any student.');
+context.trackerActor_ = () => managerActor;
+const managerScheduleSave = context.scheduleSave_('manager-token', {
+  scheduleType: 'FLEXIBLE',
+  studentId: 'HV002',
+  lessonDate: '2099-12-31',
+  startTime: '17:00',
+  endTime: '18:30'
+});
+assert.strictEqual(managerScheduleSave.status, 'success', 'Managers must be able to add schedules for any student.');
+context.scheduleAudit_ = originalScheduleAudit;
+context.scheduleNotify_ = originalScheduleNotify;
+context.requireSheet_ = originalScheduleRequireSheet;
+context.trackerActor_ = originalScheduleTrackerActor;
 context.updateAttendance(
   'HV001',
   1,
@@ -780,7 +872,7 @@ context.updateAttendance(
 assert.strictEqual(
   savedAttendanceValue,
   '2026-05-01\n[GHI CHÚ]\nGhi chú mới',
-  'Managers may edit a session note but must not change its attendance date.'
+  'Managers may update attendance notes but must not change attendance dates.'
 );
 assert.strictEqual(
   attendancePermissionSheets.ThongTinHocSinh.rows[1][9],

@@ -2621,25 +2621,20 @@
       if (!student || !Number.isInteger(sessionIdx) || sessionIdx < 0 || sessionIdx >= 40) return;
 
       const entry = parseSessionEntry(student.sessions?.[sessionIdx]);
-      if (currentUserRole === 'manager' && !hasRecordedAttendance(student.sessions?.[sessionIdx])) {
-        showToast('Chỉ xem chi tiết các buổi đã được điểm danh.', 'error');
-        return;
-      }
       activeSessionEditor = { studentIdx, sessionIdx };
       document.getElementById('session-editor-student').textContent = student.name || student.id || 'Học viên';
       document.getElementById('session-editor-session').textContent = `Buổi ${sessionIdx + 1} · ${getStudentClassLabel(student)}`;
       setSessionEditorDateInput(entry.date);
       document.getElementById('session-editor-note').value = entry.note;
-      const readOnly = currentUserRole === 'manager';
       ['session-editor-day', 'session-editor-month'].forEach(id => {
-        document.getElementById(id).disabled = readOnly;
+        document.getElementById(id).disabled = false;
       });
       document.getElementById('session-editor-note').disabled = false;
       const editorTitle = document.querySelector('#modal-session-editor h3');
-      if (editorTitle) editorTitle.textContent = readOnly ? 'Ghi chú buổi đã điểm danh' : 'Chỉnh sửa buổi học';
+      if (editorTitle) editorTitle.textContent = 'Chỉnh sửa buổi học';
       const saveButton = document.getElementById('session-editor-save');
       saveButton.hidden = false;
-      saveButton.textContent = readOnly ? 'Lưu ghi chú' : 'Lưu thay đổi';
+      saveButton.textContent = 'Lưu thay đổi';
       const errorMessage = document.getElementById('session-editor-error');
       errorMessage.textContent = '';
       errorMessage.classList.add('hidden');
@@ -2658,11 +2653,8 @@
       const student = studentsData[studentIdx];
       if (!student) return;
       const existingEntry = parseSessionEntry(student.sessions?.[sessionIdx]);
-      const noteOnlyRole = currentUserRole === 'manager';
-      const normalizedDate = noteOnlyRole
-        ? (normalizeAttendanceDate(existingEntry.date) || existingEntry.date)
-        : normalizeAttendanceDate(dateValue);
-      if (!noteOnlyRole && dateValue && !normalizedDate) {
+      const normalizedDate = normalizeAttendanceDate(dateValue);
+      if (dateValue && !normalizedDate) {
         errorMessage.textContent = 'Ngày không hợp lệ. Nhập theo định dạng dd/mm.';
         errorMessage.classList.remove('hidden');
         document.getElementById('session-editor-day').focus();
@@ -2694,7 +2686,7 @@
         }
       } finally {
         saveButton.disabled = false;
-        saveButton.textContent = currentUserRole === 'manager' ? 'Lưu ghi chú' : 'Lưu thay đổi';
+        saveButton.textContent = 'Lưu thay đổi';
       }
     }
 
@@ -3619,7 +3611,7 @@
     }
 
     function openTeacherPriorityStudentsPopup(priority) {
-      if (!['teacher', 'manager'].includes(currentUserRole)) {
+      if (currentUserRole !== 'teacher') {
         showToast('Danh sách này chỉ dành cho tài khoản trợ giảng.', 'error');
         return;
       }
@@ -3679,13 +3671,14 @@
     }
 
     async function markTeacherAttendance(studentIndex) {
-      if (!['teacher', 'manager'].includes(currentUserRole)) {
+      if (currentUserRole !== 'teacher') {
         showToast('Chức năng này chỉ dành cho tài khoản trợ giảng.', 'error');
         return;
       }
 
       const student = studentsData[studentIndex];
-      if (!student || !Array.isArray(student.assistants) || !student.assistants.includes(currentUserName)) {
+      if (!student || (currentUserRole === 'teacher'
+        && (!Array.isArray(student.assistants) || !student.assistants.includes(currentUserName)))) {
         showToast('Bạn không được phân công phụ trách học viên này.', 'error');
         return;
       }
@@ -4240,8 +4233,8 @@
     function loginAs(role, name, fromSession = false) {
       currentUserRole = role;
       currentUserName = name;
-      teacherLoginSummaryPending = ['teacher', 'manager'].includes(role);
-      teacherLoginSummaryTrackerReady = !['teacher', 'manager'].includes(role);
+      teacherLoginSummaryPending = role === 'teacher';
+      teacherLoginSummaryTrackerReady = role !== 'teacher';
       teacherTrackerLoadSucceeded = false;
       updateTrackerNavigation();
       sessionStorage.setItem('TV_GLOBAL_ROLE', role);
@@ -4262,8 +4255,15 @@
         badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-amber-200 text-[#8B1515] sm:inline-block hidden";
         document.getElementById('admin-nav-buttons')?.classList.remove('hidden');
         showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');
+      } else if (role === 'manager') {
+        badge.innerText = 'Manager';
+        badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden";
+        document.getElementById('admin-nav-buttons')?.classList.remove('hidden');
+        const teacherClassName = document.getElementById('teacher-class-name');
+        if (teacherClassName) teacherClassName.innerText = name;
+        showPage(fromSession ? document.body.dataset.appPage : 'page-teacher-attendance');
       } else {
-        badge.innerText = role === 'manager' ? 'Manager' : 'Trợ Giảng';
+        badge.innerText = 'Trợ Giảng';
         badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden";
         document.getElementById('admin-nav-buttons')?.classList.add('hidden');
         const teacherClassName = document.getElementById('teacher-class-name');
@@ -4271,7 +4271,7 @@
         showPage(fromSession ? document.body.dataset.appPage : 'page-teacher-attendance');
       }
       updateAllViews();
-      if (['teacher', 'manager'].includes(role)) loadTeacherTrackerTasks();
+      if (role === 'teacher') loadTeacherTrackerTasks();
     }
 
     async function logout() {
