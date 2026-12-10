@@ -925,8 +925,19 @@ const teacherSchedule = context.scheduleGet_('teacher-token');
 assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students in the schedule interface.');
 assert.strictEqual(teacherSchedule.schedule.length, 1, 'Assistants must see all assistants’ scheduled lessons.');
 assert.strictEqual(teacherSchedule.schedule[0].teacher, 'Other TA');
+assert.strictEqual(teacherSchedule.classes.length, 1, 'Schedule data must also expose grouped class sessions.');
 assert.strictEqual(scheduleStudentLookupCount, 0, 'Schedule loading must not look up each event’s student separately.');
 context.scheduleStudentById_ = originalScheduleStudentById;
+const groupedScheduleClasses = context.scheduleGroupEvents_([
+  { id: 'group-event-1', studentId: 'HV001', student: 'A', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'PRESENT' },
+  { id: 'group-event-2', studentId: 'HV002', student: 'B', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'ABSENT' },
+  { id: 'group-event-3', studentId: 'HV003', student: 'C', date: '2099-01-01', startTime: '10:00', endTime: '11:00', teacher: 'Other TA', status: 'SCHEDULED' },
+  { id: 'group-event-4', studentId: 'HV004', student: 'D', date: '2099-01-02', startTime: '10:00', endTime: '11:00', teacher: 'An', status: 'SCHEDULED' }
+]);
+assert.strictEqual(groupedScheduleClasses.length, 3, 'Classes must split when the date or teacher differs.');
+assert.strictEqual(groupedScheduleClasses[0].students.length, 2);
+assert.strictEqual(groupedScheduleClasses[0].students[0].status, 'PRESENT');
+assert.strictEqual(groupedScheduleClasses[0].students[1].status, 'ABSENT');
 context.trackerActor_ = () => managerActor;
 const managerSchedule = context.scheduleGet_('manager-token');
 assert.strictEqual(managerSchedule.students.length, 2, 'Managers must see all students in the schedule interface.');
@@ -1119,11 +1130,24 @@ inlineScheduleStore.appendRow(context.scheduleRecordRow_('EVENT', {
 }));
 assert.strictEqual(inlineStudentSheet.rows[0][14], 'Lịch học');
 assert.strictEqual(inlineScheduleStore.getLastRow(), 2);
-inlineScheduleStore.getRange(2, 10).setValue('PRESENT');
+const originalInlineTrackerActor = context.trackerActor_;
+context.trackerActor_ = () => teacherActor;
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? inlineStudentSheet
+  : name === 'Schedule' ? inlineScheduleStore : baseRequireSheet(name);
+assert.strictEqual(
+  context.scheduleUpdateAttendance_('teacher-token', 'inline-event', 'PRESENT').status,
+  'success'
+);
 assert.strictEqual(
   JSON.parse(inlineStudentSheet.rows[1][14])[0].fields.Status,
   'PRESENT',
-  'Schedule writes must be stored in the existing student row, not a separate sheet.'
+  'Attendance updates must be stored in the existing student row, not a separate sheet.'
+);
+assert.strictEqual(
+  JSON.parse(inlineStudentSheet.rows[1][14]).filter(record => record.type === 'AUDIT').length,
+  1,
+  'Attendance updates must retain an audit record.'
 );
 const inlineScheduleValue = inlineStudentSheet.rows[1][14];
 assert.strictEqual(context.ensureStudentScheduleColumn_(inlineStudentSheet), 15);
@@ -1137,6 +1161,8 @@ assert.strictEqual(
   null,
   'Schedule storage must not create a separate Google Sheet tab.'
 );
+context.requireSheet_ = baseRequireSheet;
+context.trackerActor_ = originalInlineTrackerActor;
 const legacyScheduleSheet = makeSheet([
   Array(28).fill(''),
   context.scheduleRecordRow_('EVENT', {

@@ -62,8 +62,8 @@ assert(
   assignmentsPage.includes('name="student-schedule-weekday"')
     && assignmentsPage.includes('role="dialog" aria-modal="true"')
     && sharedScript.includes('schedule.weekdays = weekdays;')
-    && sharedScript.includes('buổi/tuần'),
-  'The student schedule form must support and display multiple weekly sessions.'
+    && !sharedScript.includes('buổi/tuần'),
+  'The student schedule form must support multiple weekly sessions without showing a weekly count.'
 );
 assert(
   sharedScript.includes('async function openStudentSchedule(studentId)')

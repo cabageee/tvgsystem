@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzwNPDNGc36MSIc9ZAgofNAhcwIp4hq4qBPf6Tbfvbrj15VP-MAKdo6ttToCAun4xse/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzJuzFXA95F4ZovCqjtY184F7zbBwb21V1-yFjZK9CqmSH5WzQW_deVz1re61F5LN-e/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -3418,16 +3418,24 @@
         `${displayScheduleWeekDate(weekStart)} – ${displayScheduleWeekDate(weekEnd)}`;
       const search = (document.getElementById('weekly-schedule-search')?.value || '').trim().toLowerCase();
       const allEvents = Array.isArray(scheduleCache?.schedule) ? scheduleCache.schedule : [];
-      let totalVisible = 0;
-      const eventsByDate = new Map();
+      const allClasses = Array.isArray(scheduleCache?.classes)
+        ? scheduleCache.classes
+        : groupScheduleEventsForCalendar(allEvents);
+      let totalClasses = 0;
+      let totalStudents = 0;
+      const classesByDate = new Map();
       const firstDateKey = dateKeyFromLocalDate(weekStart);
       const lastDateKey = dateKeyFromLocalDate(weekEnd);
-      allEvents.forEach(item => {
+      allClasses.forEach(item => {
         const eventDate = String(item.date || '');
         if (eventDate < firstDateKey || eventDate > lastDateKey) return;
-        if (search && !`${item.student} ${item.studentId} ${item.teacher}`.toLowerCase().includes(search)) return;
-        if (!eventsByDate.has(eventDate)) eventsByDate.set(eventDate, []);
-        eventsByDate.get(eventDate).push(item);
+        const students = Array.isArray(item.students) ? item.students : [];
+        const searchable = `${item.teacher} ${students.map(student =>
+          `${student.name} ${student.studentId}`
+        ).join(' ')}`.toLowerCase();
+        if (search && !searchable.includes(search)) return;
+        if (!classesByDate.has(eventDate)) classesByDate.set(eventDate, []);
+        classesByDate.get(eventDate).push(item);
       });
       grid.replaceChildren();
 
@@ -3436,53 +3444,142 @@
         date.setDate(date.getDate() + dayOffset);
         const dateKey = dateKeyFromLocalDate(date);
         const dayLabel = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][date.getDay()];
-        const events = (eventsByDate.get(dateKey) || [])
+        const classes = (classesByDate.get(dateKey) || [])
           .sort((left, right) => String(left.startTime).localeCompare(String(right.startTime))
-            || String(left.student).localeCompare(String(right.student), 'vi'));
-        totalVisible += events.length;
+            || String(left.teacher).localeCompare(String(right.teacher), 'vi'));
+        const studentCount = classes.reduce((total, item) => total + item.students.length, 0);
+        totalClasses += classes.length;
+        totalStudents += studentCount;
         const card = document.createElement('section');
         card.className = 'min-h-32 rounded-xl border border-slate-200 bg-white p-2 shadow-sm';
         const isToday = dateKey === currentLocalDayKey();
-        card.setAttribute('aria-label', `${dayLabel}, ${events.length} ca học`);
+        card.setAttribute('aria-label', `${dayLabel}, ${classes.length} lớp, ${studentCount} học viên`);
         card.innerHTML = `
           <div class="flex items-center justify-between border-b border-slate-100 pb-2">
             <h2 class="text-xs font-extrabold ${isToday ? 'text-[#8B1515]' : 'text-slate-800'}">${dayLabel}</h2>
             <span class="rounded-md ${isToday ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600'} px-2 py-1 text-[10px] font-bold">${dateKey.slice(5).split('-').reverse().join('/')}</span>
           </div>
-          <div class="mt-2 space-y-2" data-day-events></div>`;
-        const eventContainer = card.querySelector('[data-day-events]');
-        if (!events.length) {
+          <div class="mt-2 space-y-2" data-day-classes></div>`;
+        const classContainer = card.querySelector('[data-day-classes]');
+        if (!classes.length) {
           const empty = document.createElement('p');
           empty.className = 'py-5 text-center text-[11px] text-slate-400';
           empty.textContent = search ? 'Không có ca phù hợp.' : 'Chưa xếp ca học.';
-          eventContainer.append(empty);
+          classContainer.append(empty);
         } else {
-          events.forEach(item => {
-            const eventCard = document.createElement('article');
-            eventCard.className = 'rounded-lg border border-amber-100 bg-amber-50/70 p-2';
-            eventCard.setAttribute('aria-label', `${item.student || 'Học viên'}, ${item.startTime || ''} đến ${item.endTime || ''}`);
-            const time = document.createElement('p');
-            time.className = 'text-[10px] font-extrabold text-[#8B1515]';
-            time.textContent = `${item.startTime || ''}–${item.endTime || ''}`;
-            const student = document.createElement('p');
-            student.className = 'mt-1 break-words text-[11px] font-bold leading-tight text-slate-800';
-            student.textContent = `${item.student || 'Học viên'}${item.studentId ? ` · ${item.studentId}` : ''}`;
-            const teacher = document.createElement('p');
-            teacher.className = 'mt-1 break-words text-[9px] leading-tight text-slate-600';
-            teacher.textContent = `Trợ giảng: ${item.teacher || 'Chưa phân công'}`;
-            const status = document.createElement('span');
-            status.className = 'mt-1 inline-flex rounded-full bg-white px-2 py-0.5 text-[9px] font-bold text-slate-600';
-            status.textContent = item.status === 'PRESENT' || item.status === 'COMPLETED'
-              ? 'Đã học'
-              : item.status === 'ABSENT' ? 'Vắng' : item.status === 'MAKEUP' ? 'Học bù' : 'Theo lịch';
-            eventCard.append(time, student, teacher, status);
-            eventContainer.append(eventCard);
+          classes.forEach(item => {
+            const students = Array.isArray(item.students) ? item.students : [];
+            const presentCount = students.filter(student =>
+              ['PRESENT', 'COMPLETED'].includes(String(student.status || '').toUpperCase())
+            ).length;
+            const absentCount = students.filter(student =>
+              String(student.status || '').toUpperCase() === 'ABSENT'
+            ).length;
+            const pendingCount = students.length - presentCount - absentCount;
+            const roster = students.map(student => {
+              const status = String(student.status || 'SCHEDULED').toUpperCase();
+              const statusLabel = status === 'PRESENT' ? 'Đã điểm danh'
+                : status === 'ABSENT' ? 'Vắng'
+                  : status === 'COMPLETED' ? 'Đã học'
+                    : status === 'MAKEUP' ? 'Học bù' : 'Chưa điểm danh';
+              const statusClass = status === 'PRESENT' || status === 'COMPLETED'
+                ? 'bg-emerald-100 text-emerald-800'
+                : status === 'ABSENT' ? 'bg-red-100 text-red-700'
+                  : 'bg-slate-100 text-slate-600';
+              const canMarkAttendance = dateKey <= currentLocalDayKey();
+              const actions = canMarkAttendance ? `
+                <div class="flex shrink-0 gap-1">
+                  <button type="button" data-schedule-attendance="${escapeHtml(student.eventId)}"
+                    data-attendance-status="PRESENT" aria-label="Đánh dấu có mặt: ${escapeHtml(student.name)}"
+                    aria-pressed="${status === 'PRESENT'}"
+                    class="rounded-md px-2 py-1 text-[9px] font-bold ${status === 'PRESENT' ? 'bg-emerald-700 text-white' : 'border border-emerald-200 text-emerald-800'}">Có mặt</button>
+                  <button type="button" data-schedule-attendance="${escapeHtml(student.eventId)}"
+                    data-attendance-status="ABSENT" aria-label="Đánh dấu vắng: ${escapeHtml(student.name)}"
+                    aria-pressed="${status === 'ABSENT'}"
+                    class="rounded-md px-2 py-1 text-[9px] font-bold ${status === 'ABSENT' ? 'bg-red-700 text-white' : 'border border-red-200 text-red-700'}">Vắng</button>
+                </div>` : '';
+              return `
+                <li class="flex flex-col gap-2 rounded-lg bg-white/80 p-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="min-w-0">
+                    <p class="truncate text-[11px] font-bold text-slate-800">${escapeHtml(student.name || 'Học viên')}</p>
+                    <p class="text-[9px] text-slate-500">${escapeHtml(student.studentId || '')}</p>
+                    <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold ${statusClass}">${statusLabel}</span>
+                  </div>
+                  ${actions}
+                </li>`;
+            }).join('');
+            const classCard = document.createElement('article');
+            classCard.className = 'rounded-lg border border-amber-200 bg-amber-50/70 p-2';
+            classCard.setAttribute('aria-label',
+              `Lớp ${item.startTime}-${item.endTime}, trợ giảng ${item.teacher}, ${students.length} học viên`
+            );
+            classCard.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="text-[10px] font-extrabold text-[#8B1515]">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
+                  <p class="mt-1 text-[9px] font-semibold text-slate-600">Trợ giảng: ${escapeHtml(item.teacher || 'Chưa phân công')}</p>
+                </div>
+                <span class="shrink-0 rounded-full bg-white px-2 py-1 text-[9px] font-bold text-slate-700">${students.length} học viên</span>
+              </div>
+              <p class="mt-2 text-[9px] font-semibold text-slate-600" aria-live="polite">
+                Có mặt ${presentCount} · Vắng ${absentCount} · Chưa điểm danh ${pendingCount}
+              </p>
+              <ul class="mt-2 space-y-1">${roster}</ul>`;
+            classContainer.append(classCard);
           });
         }
         grid.append(card);
       }
       document.getElementById('weekly-schedule-count').textContent =
-        `${totalVisible} ca học trong tuần này`;
+        `${totalClasses} lớp · ${totalStudents} học viên trong tuần này`;
+    }
+
+    function groupScheduleEventsForCalendar(events) {
+      const classes = new Map();
+      (Array.isArray(events) ? events : []).forEach(event => {
+        const date = String(event.date || '');
+        const startTime = String(event.startTime || '');
+        const endTime = String(event.endTime || '');
+        const teacher = String(event.teacher || '');
+        const key = JSON.stringify([date, startTime, endTime, teacher]);
+        let group = classes.get(key);
+        if (!group) {
+          group = { date, startTime, endTime, teacher, students: [] };
+          classes.set(key, group);
+        }
+        group.students.push({
+          eventId: String(event.id || ''),
+          studentId: String(event.studentId || ''),
+          name: String(event.student || event.studentId || ''),
+          status: String(event.status || 'SCHEDULED')
+        });
+      });
+      return Array.from(classes.values());
+    }
+
+    async function updateWeeklyScheduleAttendance(button) {
+      const eventId = String(button.dataset.scheduleAttendance || '');
+      const status = String(button.dataset.attendanceStatus || '').toUpperCase();
+      if (!eventId || !['PRESENT', 'ABSENT'].includes(status)) return;
+      button.disabled = true;
+      try {
+        const result = await apiCall('updateScheduleAttendance', { eventId, status });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Không thể cập nhật điểm danh.');
+        }
+        const event = scheduleCache?.schedule?.find(item => String(item.id) === eventId);
+        if (event) event.status = status;
+        (scheduleCache?.classes || []).forEach(item => {
+          const student = item.students?.find(entry => String(entry.eventId) === eventId);
+          if (student) student.status = status;
+        });
+        renderDirectorWeeklySchedule();
+        showToast(status === 'PRESENT' ? 'Đã điểm danh học viên.' : 'Đã ghi nhận học viên vắng.');
+      } catch (error) {
+        showToast(`Không cập nhật được điểm danh: ${error.message}`, 'error');
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
     }
 
     function renderScheduleStudentBrowser() {
@@ -3544,15 +3641,11 @@
           ? `Hàng tuần · ${dayLabels.join(', ') || dayLabel}`
           : `${dayLabel} ${escapeHtml(upcoming.date)}`;
         const detail = `${escapeHtml(upcoming.startTime || '')}–${escapeHtml(upcoming.endTime || '')} · ${escapeHtml(upcoming.teacher || '')}`;
-        const occurrenceCount = isSeries
-          ? `<span class="text-[10px] text-slate-500">${dayLabels.length || 1} buổi/tuần</span>`
-          : '';
         return `
           <article class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p class="text-xs font-bold text-slate-800">${title}</p>
               <p class="mt-1 text-[11px] text-slate-600">${detail}</p>
-              ${occurrenceCount}
             </div>
             <div class="flex shrink-0 gap-2">
               <button type="button" data-edit-schedule="${escapeHtml(upcoming.id)}" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-700">Đổi ca gần nhất</button>
@@ -4742,6 +4835,10 @@
         'click',
         () => loadDirectorWeeklySchedule(true)
       );
+      document.getElementById('weekly-schedule-grid')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-schedule-attendance]');
+        if (button) void updateWeeklyScheduleAttendance(button);
+      });
       document.getElementById('weekly-schedule-search')?.addEventListener('input', renderDirectorWeeklySchedule);
       document.getElementById('teacher-task-toggle')?.addEventListener('click', event => {
         const toggle = event.currentTarget;

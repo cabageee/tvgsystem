@@ -1697,11 +1697,38 @@ function scheduleGet_(token) {
     status: 'success',
     role: actor.role,
     schedule: events,
+    classes: scheduleGroupEvents_(events),
     students,
     days: ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'],
     timeSlots,
     notifications
   };
+}
+
+function scheduleGroupEvents_(events) {
+  const classes = new Map();
+  (Array.isArray(events) ? events : []).forEach(event => {
+    const date = String(event.date || '');
+    const startTime = String(event.startTime || '');
+    const endTime = String(event.endTime || '');
+    const teacher = String(event.teacher || '');
+    const key = JSON.stringify([date, startTime, endTime, teacher]);
+    let group = classes.get(key);
+    if (!group) {
+      group = { date, startTime, endTime, teacher, students: [] };
+      classes.set(key, group);
+    }
+    group.students.push({
+      eventId: String(event.id || ''),
+      studentId: String(event.studentId || ''),
+      name: String(event.student || event.studentId || ''),
+      status: String(event.status || 'SCHEDULED')
+    });
+  });
+  return Array.from(classes.values()).map(group => ({
+    ...group,
+    students: group.students.sort((left, right) => left.name.localeCompare(right.name, 'vi'))
+  }));
 }
 
 function scheduleSave_(token, schedule, previous) {
@@ -1931,11 +1958,16 @@ function scheduleUpdateAttendance_(token, eventId, status) {
   const allowed = ['SCHEDULED','PRESENT','ABSENT','CANCELLED','MAKEUP','COMPLETED'];
   const nextStatus = String(status || '').toUpperCase();
   if (!allowed.includes(nextStatus)) throw new Error('Trạng thái điểm danh không hợp lệ.');
-  const sheet = requireSheet_(TAB.SCHEDULE);
   const oldData = { status: event.status };
-  sheet.getRange(event.rowNumber, scheduleColumnIndex_('Status')).setValue(nextStatus);
-  sheet.getRange(event.rowNumber, scheduleColumnIndex_('Updated At')).setValue(new Date().toISOString());
-  scheduleAudit_(event.id, 'UPDATE', oldData, { status: nextStatus }, actor);
+  const now = new Date().toISOString();
+  scheduleUpdateRecordForStudent_(event.studentId, event.id, {
+    'Status': nextStatus,
+    'Updated At': now
+  }, [
+    scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+      event.id, 'UPDATE', oldData, { status: nextStatus }, actor, now
+    ))
+  ]);
   return { status: 'success', message: 'Đã cập nhật trạng thái buổi học.' };
 }
 
