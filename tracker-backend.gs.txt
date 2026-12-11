@@ -1656,6 +1656,33 @@ function scheduleConflictMessage_(check) {
     + `${conflict.existingTime} với trợ giảng ${conflict.existingTA}. Vui lòng chọn giờ khác.`;
 }
 
+function scheduleAttendanceDateMatches_(value, lessonDate) {
+  const target = String(lessonDate || '').slice(0, 10);
+  if (!target) return false;
+  if (value instanceof Date) return formatDate(value) === target;
+  const text = String(value || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10) === target;
+  const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(text);
+  if (!match) return false;
+  const targetParts = target.split('-');
+  return Number(match[2]) === Number(targetParts[1]) && Number(match[1]) === Number(targetParts[2]);
+}
+
+function scheduleSyncAttendanceFromMaster_(studentId, value, actor) {
+  if (!value) return;
+  const events = scheduleEventRows_(actor).filter(item =>
+    String(item.studentId) === String(studentId)
+    && scheduleAttendanceDateMatches_(value, item.lessonDate)
+  );
+  events.forEach(event => {
+    if (!['SCHEDULED', 'ABSENT', 'PRESENT'].includes(String(event.status || '').toUpperCase())) return;
+    scheduleUpdateRecordForStudent_(event.studentId, event.id, {
+      'Status': 'PRESENT',
+      'Updated At': new Date().toISOString()
+    }, []);
+  });
+}
+
 function scheduleGet_(token) {
   const actor = trackerActor_(token);
   const studentSheet = requireSheet_(TAB.STUDENTS);
@@ -1669,11 +1696,30 @@ function scheduleGet_(token) {
   })).filter(student => scheduleActorCanManageStudent_(actor, student));
   const studentById = new Map(students.map(student => [student.id, student]));
   const scheduleRecords = scheduleStoreRead_(studentValues);
+  const attendanceSheet = getSpreadsheet().getSheetByName(TAB.ATTENDANCE);
+  const attendanceValues = attendanceSheet ? attendanceSheet.getDataRange().getValues() : [];
+  const attendanceByStudent = new Map();
+  attendanceValues.slice(1).forEach(row => {
+    const studentId = String(row[0] || '').trim();
+    if (!studentId) return;
+    attendanceByStudent.set(studentId, row.slice(3, 43).map(value =>
+      value instanceof Date ? formatDate(value) : String(value || '')
+    ));
+  });
+  const today = formatDate(new Date());
 
   const events = scheduleEventRows_(actor, scheduleRecords).map(item => {
     const student = studentById.get(item.studentId);
     const date = item.lessonDate ? new Date(`${item.lessonDate}T12:00:00`) : null;
     const dayKey = date && !isNaN(date.getTime()) ? ['SUN','MON','TUE','WED','THU','FRI','SAT'][date.getDay()] : '';
+    const attendanceValuesForStudent = attendanceByStudent.get(String(item.studentId)) || [];
+    const hasPresentAttendance = attendanceValuesForStudent.some(value =>
+      scheduleAttendanceDateMatches_(value, item.lessonDate)
+    );
+    const effectiveStatus = hasPresentAttendance
+      ? 'PRESENT'
+      : (String(item.status || 'SCHEDULED').toUpperCase() === 'SCHEDULED'
+        && item.lessonDate < today ? 'ABSENT' : item.status);
     return {
       id: item.id,
       seriesId: item.seriesId,
@@ -1686,7 +1732,7 @@ function scheduleGet_(token) {
       time: `${item.startTime}-${item.endTime}`,
       startTime: item.startTime,
       endTime: item.endTime,
-      status: item.status,
+      status: effectiveStatus,
       notes: item.notes,
       originalEventId: item.originalEventId
     };
@@ -1795,7 +1841,7 @@ function scheduleSave_(token, schedule, previous) {
       startTime: row.startTime, endTime: row.endTime, status: row.status
     };
     let lessonDate = row.lessonDate;
-    if (scheduleType === 'FLEXIBLE') {
+    if (scheduleType === 'FLEXIBLE' || scheduleType === 'MAKEUP') {
       lessonDate = String(input.lessonDate || row.lessonDate);
     } else if (input.day) {
       const dayKey = scheduleDayKey_(input.day);
@@ -1807,8 +1853,8 @@ function scheduleSave_(token, schedule, previous) {
         lessonDate = formatDate(original);
       }
     }
-    if (scheduleType === 'FLEXIBLE' && !trackerValidDate_(lessonDate)) {
-      throw new Error('Ngày học linh hoạt không hợp lệ.');
+    if ((scheduleType === 'FLEXIBLE' || scheduleType === 'MAKEUP') && !trackerValidDate_(lessonDate)) {
+      throw new Error(scheduleType === 'MAKEUP' ? 'Ngày học bù không hợp lệ.' : 'Ngày học linh hoạt không hợp lệ.');
     }
     const request = {
       studentId: student.id, scheduleType: 'FLEXIBLE',
@@ -1830,6 +1876,8 @@ function scheduleSave_(token, schedule, previous) {
       'Start Time': startTime,
       'End Time': endTime,
       'Notes': note,
+      'Schedule Type': scheduleType === 'MAKEUP' ? 'MAKEUP' : row.scheduleType,
+      'Status': scheduleType === 'MAKEUP' ? 'MAKEUP' : row.status,
       'Updated At': now
     }, [
       scheduleRecordRow_('AUDIT', scheduleAuditFields_(row.id, 'UPDATE', oldData, newData, actor, now)),
@@ -1990,6 +2038,30 @@ function scheduleUpdateAttendance_(token, eventId, status) {
       event.id, 'UPDATE', oldData, { status: nextStatus }, actor, now
     ))
   ]);
+  if (nextStatus === 'PRESENT') {
+    const spreadsheet = getSpreadsheet();
+    const attendanceSheet = spreadsheet.getSheetByName(TAB.ATTENDANCE);
+    if (attendanceSheet) {
+      const values = attendanceSheet.getDataRange().getValues();
+      const row = values.findIndex(row => String(row[0] || '').trim() === String(event.studentId).trim());
+      if (row >= 1) {
+        const sessions = values[row].slice(3, 43);
+        const alreadyRecorded = sessions.some(value =>
+          scheduleAttendanceDateMatches_(value instanceof Date ? formatDate(value) : value, event.lessonDate)
+        );
+        if (!alreadyRecorded) {
+          const firstEmptyIndex = sessions.findIndex(value => !String(value || '').trim());
+          if (firstEmptyIndex >= 0) {
+            const dateParts = String(event.lessonDate).split('-');
+            const displayDate = dateParts.length === 3
+              ? `${dateParts[2]}/${dateParts[1]}`
+              : event.lessonDate;
+            updateAttendance(event.studentId, firstEmptyIndex + 1, displayDate, actor);
+          }
+        }
+      }
+    }
+  }
   return { status: 'success', message: 'Đã cập nhật trạng thái buổi học.' };
 }
 
@@ -2005,6 +2077,11 @@ function scheduleCreateMakeup_(token, makeup) {
   if (!original) throw new Error('Không tìm thấy buổi học gốc.');
   const lessonDate = String(input.lessonDate || '').trim();
   const startTime = String(input.startTime || '').trim();
+  const targetTA = String(input.teacher || actor.name || '').trim();
+  const validTeachers = readTeachers(requireSheet_(TAB.TEACHERS)).map(teacher => teacher.name);
+  if (!targetTA || (targetTA !== actor.name && !validTeachers.includes(targetTA))) {
+    throw new Error('Trợ giảng được chọn không hợp lệ.');
+  }
   let endTime = String(input.endTime || '').trim();
   if (!endTime && startTime && Number(input.duration) > 0) {
     const endMinutes = scheduleMinutes_(startTime) + Number(input.duration);
@@ -2018,7 +2095,7 @@ function scheduleCreateMakeup_(token, makeup) {
   const eventId = Utilities.getUuid();
   const now = new Date().toISOString();
   scheduleAppendRecord_('EVENT', {
-    'ID': eventId, 'Student ID': student.id, 'TA ID': actor.name,
+    'ID': eventId, 'Student ID': student.id, 'TA ID': targetTA,
     'Schedule Type': 'MAKEUP', 'Lesson Date': lessonDate,
     'Start Time': startTime, 'End Time': endTime, 'Status': 'MAKEUP',
     'Notes': String(input.reason || '').slice(0, 2000),
@@ -2052,9 +2129,228 @@ function scheduleSkipOccurrence_(token, eventId, reason) {
   return { status: 'success', message: 'Đã bỏ buổi học trong chuỗi lịch.' };
 }
 
+function scheduleEditSeries_(actor, seriesId, input) {
+  const allEntries = scheduleStoreRead_();
+  const seriesEntry = allEntries.find(entry =>
+    entry.values[0] === 'SERIES' && String(entry.values[1] || '') === String(seriesId || '')
+  );
+  if (!seriesEntry) throw new Error('Không tìm thấy chuỗi lịch.');
+
+  const series = seriesEntry.values;
+  const studentId = String(series[2] || '').trim();
+  const student = scheduleStudentById_(studentId);
+  if (!student || !scheduleActorCanManageStudent_(actor, student)) {
+    throw new Error('Bạn không có quyền chỉnh sửa lịch của học viên này.');
+  }
+  if (input && input.studentId && String(input.studentId) !== studentId) {
+    throw new Error('Học viên của chuỗi lịch không khớp.');
+  }
+
+  const requestedStartDate = String(input && input.effectiveFrom || '').trim();
+  if (!trackerValidDate_(requestedStartDate)) throw new Error('Ngày bắt đầu áp dụng không hợp lệ.');
+  const today = formatDate(new Date());
+  const effectiveFrom = requestedStartDate < today ? today : requestedStartDate;
+  const effectiveUntil = scheduleFormatDateValue_(series[17]);
+  if (effectiveUntil && effectiveFrom > effectiveUntil) {
+    throw new Error('Ngày bắt đầu áp dụng phải trước hoặc bằng ngày kết thúc lịch.');
+  }
+
+  const rawWeekdays = Array.isArray(input && input.weekdays) ? input.weekdays : [];
+  const normalizedWeekdays = rawWeekdays.map(scheduleDayKey_);
+  if (!normalizedWeekdays.length || normalizedWeekdays.some(day => !day)) {
+    throw new Error('Vui lòng chọn ít nhất một ngày học trong tuần.');
+  }
+  const weekdays = Array.from(new Set(normalizedWeekdays));
+
+  const startTime = String(input && input.startTime || '').trim();
+  const endTime = String(input && input.endTime || '').trim();
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)
+    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)
+    || scheduleMinutes_(endTime) <= scheduleMinutes_(startTime)) {
+    throw new Error('Khung giờ lịch học không hợp lệ.');
+  }
+
+  const targetTA = String(input && input.teacher || '').trim();
+  const validTeachers = readTeachers(requireSheet_(TAB.TEACHERS)).map(teacher => teacher.name);
+  if (!targetTA || (targetTA !== actor.name && !validTeachers.includes(targetTA))) {
+    throw new Error('Trợ giảng được chọn không hợp lệ.');
+  }
+
+  const studentEntries = allEntries.filter(entry => entry.studentId === studentId);
+  const affectedEntries = studentEntries.filter(entry => {
+    const row = entry.values;
+    return row[0] === 'EVENT'
+      && String(row[4] || '') === String(seriesId)
+      && String(row[9] || '').toUpperCase() === 'SCHEDULED'
+      && scheduleFormatDateValue_(row[6]) >= effectiveFrom
+      && scheduleFormatDateValue_(row[6]) >= today;
+  });
+  const affectedEventIds = new Set(affectedEntries.map(entry => String(entry.values[1] || '')));
+  const preservedDates = new Set(studentEntries
+    .filter(entry => {
+      const row = entry.values;
+      const status = String(row[9] || '').toUpperCase();
+      const date = scheduleFormatDateValue_(row[6]);
+      return row[0] === 'EVENT'
+        && String(row[4] || '') === String(seriesId)
+        && date >= effectiveFrom
+        && !['SCHEDULED', 'CANCELLED', 'SKIPPED'].includes(status);
+    })
+    .map(entry => scheduleFormatDateValue_(entry.values[6])));
+
+  const dates = new Set();
+  for (let week = 0; week < 8; week++) {
+    weekdays.forEach(dayKey => {
+      const date = new Date(`${effectiveFrom}T12:00:00`);
+      const target = scheduleDayIndex_(dayKey);
+      const delta = (target - date.getDay() + 7) % 7;
+      date.setDate(date.getDate() + delta + week * 7);
+      const lessonDate = formatDate(date);
+      if (lessonDate < today || (effectiveUntil && lessonDate > effectiveUntil)) return;
+      if (!preservedDates.has(lessonDate)) dates.add(lessonDate);
+    });
+  }
+
+  const conflicts = [];
+  const existingEvents = scheduleEventRows_(actor, allEntries);
+  dates.forEach(lessonDate => {
+    existingEvents.forEach(existing => {
+      if (affectedEventIds.has(existing.id)) return;
+      const conflict = scheduleConflictDetails_(existing, {
+        lessonDate, startTime, endTime
+      });
+      if (!conflict || conflict.studentId !== studentId) return;
+      conflicts.push({
+        date: lessonDate,
+        existingStudent: student.name,
+        existingTA: conflict.taId,
+        existingTime: `${conflict.startTime}-${conflict.endTime}`,
+        requestedTime: `${startTime}-${endTime}`
+      });
+    });
+  });
+  if (conflicts.length) throw new Error(scheduleConflictMessage_({ conflicts }));
+
+  const now = new Date().toISOString();
+  const oldData = {
+    teacher: String(series[3] || ''),
+    startTime: String(series[7] || ''),
+    endTime: String(series[8] || ''),
+    weekdays: String(series[15] || ''),
+    effectiveFrom: scheduleFormatDateValue_(series[16])
+  };
+  series[3] = targetTA;
+  series[5] = 'FIXED';
+  series[7] = startTime;
+  series[8] = endTime;
+  series[13] = now;
+  series[15] = JSON.stringify(weekdays);
+  series[16] = effectiveFrom;
+
+  const appendedRecords = [scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+    seriesId, 'SERIES_EDIT', oldData, {
+      teacher: targetTA, startTime, endTime, weekdays, effectiveFrom
+    }, actor, now
+  ))];
+  const sortedAffectedEntries = affectedEntries.sort((left, right) =>
+    scheduleFormatDateValue_(left.values[6]).localeCompare(scheduleFormatDateValue_(right.values[6]))
+  );
+  const sortedDates = Array.from(dates).sort();
+  const reusedCount = Math.min(sortedAffectedEntries.length, sortedDates.length);
+  for (let index = 0; index < reusedCount; index++) {
+    const entry = sortedAffectedEntries[index];
+    const row = entry.values;
+    const oldEventData = {
+      taId: String(row[3] || ''),
+      lessonDate: scheduleFormatDateValue_(row[6]),
+      startTime: scheduleFormatTimeValue_(row[7]),
+      endTime: scheduleFormatTimeValue_(row[8])
+    };
+    const lessonDate = sortedDates[index];
+    row[3] = targetTA;
+    row[5] = 'FIXED';
+    row[6] = lessonDate;
+    row[7] = startTime;
+    row[8] = endTime;
+    row[9] = 'SCHEDULED';
+    row[10] = String(input && input.notes || '').slice(0, 2000);
+    row[13] = now;
+    appendedRecords.push(scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+      row[1], 'SERIES_EDIT_UPDATE', oldEventData, {
+        taId: targetTA, lessonDate, startTime, endTime, notes: row[10]
+      }, actor, now
+    )));
+  }
+  sortedAffectedEntries.slice(reusedCount).forEach(entry => {
+    const row = entry.values;
+    const oldEventData = {
+      lessonDate: scheduleFormatDateValue_(row[6]),
+      startTime: scheduleFormatTimeValue_(row[7]),
+      endTime: scheduleFormatTimeValue_(row[8]),
+      status: row[9]
+    };
+    row[9] = 'CANCELLED';
+    row[13] = now;
+    appendedRecords.push(scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+      row[1], 'SERIES_EDIT_CANCEL', oldEventData, { status: 'CANCELLED' }, actor, now
+    )));
+  });
+
+  sortedDates.slice(reusedCount).forEach(lessonDate => {
+    const eventId = Utilities.getUuid();
+    const newData = {
+      seriesId, studentId, taId: targetTA, lessonDate, startTime, endTime,
+      scheduleType: 'FIXED'
+    };
+    appendedRecords.push(scheduleRecordRow_('EVENT', {
+      'ID': eventId,
+      'Student ID': studentId,
+      'TA ID': targetTA,
+      'Series ID': seriesId,
+      'Schedule Type': 'FIXED',
+      'Lesson Date': lessonDate,
+      'Start Time': startTime,
+      'End Time': endTime,
+      'Status': 'SCHEDULED',
+      'Notes': String(input && input.notes || '').slice(0, 2000),
+      'Created By': actor.name,
+      'Created At': now,
+      'Updated At': now
+    }));
+    appendedRecords.push(scheduleRecordRow_('AUDIT', scheduleAuditFields_(
+      eventId, 'CREATE', null, newData, actor, now
+    )));
+  });
+  appendedRecords.push(scheduleRecordRow_('NOTIFICATION', scheduleNotifyFields_(
+    actor.role === 'teacher' ? 'Giám đốc' : actor.name,
+    seriesId,
+    'UPDATED',
+    `Lịch học hàng tuần của ${student.name} đã được cập nhật từ ${effectiveFrom}.`,
+    now
+  )));
+
+  const existingKeys = new Set(studentEntries.map(entry =>
+    `${String(entry.values[0] || '')}:${String(entry.values[1] || '')}`
+  ));
+  appendedRecords.forEach(record => {
+    const key = `${String(record[0] || '')}:${String(record[1] || '')}`;
+    if (existingKeys.has(key)) return;
+    studentEntries.push({ studentId, values: record });
+    existingKeys.add(key);
+  });
+  scheduleStoreWriteStudent_(studentId, studentEntries.map(entry => entry.values));
+
+  return {
+    status: 'success',
+    message: `Đã cập nhật lịch lặp (${sortedDates.length} buổi từ ngày ${effectiveFrom}).`,
+    generated: sortedDates.length
+  };
+}
+
 function scheduleUpdateSeries_(token, seriesId, action, input) {
   const actor = trackerActor_(token);
   const value = String(action || '').toUpperCase();
+  if (value === 'EDIT') return scheduleEditSeries_(actor, seriesId, input);
   if (!['PAUSE','RESUME','END'].includes(value)) throw new Error('Thao tác chuỗi lịch không hợp lệ.');
   const sheet = requireSheet_(TAB.SCHEDULE);
   if (sheet.getLastRow() < 2) throw new Error('Không tìm thấy chuỗi lịch.');
@@ -3503,6 +3799,7 @@ function updateAttendance(studentId, sessionIndex, value, actor) {
       values[row][index + 2] = nextValue;
       sheet.getRange(row + 1, index + 3).setValue(nextValue);
       const feeStatus = updateFeeStatusFromAttendance_(studentSheet, studentRow, values[row]);
+      scheduleSyncAttendanceFromMaster_(studentId, nextValue, actor);
 
       return {
         status: 'success',

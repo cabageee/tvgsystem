@@ -2911,3 +2911,483 @@
       #app-container table th,
       #app-container table td { font-size: 11px; }
     }
+
+    /* Weekly schedule: stable, readable grid on every screen size. */
+    #weekly-schedule-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(168px, 1fr));
+      gap: 12px;
+      width: 100%;
+      min-width: 1236px;
+      align-items: stretch;
+      isolation: isolate;
+    }
+    .weekly-schedule-main {
+      max-width: 1600px;
+    }
+    #weekly-schedule-grid > section {
+      min-width: 0;
+      min-height: 280px;
+      border-radius: 14px;
+    }
+    #weekly-schedule-grid [data-day-classes] {
+      min-width: 0;
+    }
+    #weekly-schedule-grid [data-open-weekly-schedule-class] {
+      width: 100%;
+      min-width: 0;
+      border-radius: 10px;
+    }
+    #weekly-schedule-grid [data-open-weekly-schedule-class] p,
+    #weekly-schedule-grid [data-open-weekly-schedule-class] span {
+      overflow-wrap: anywhere;
+    }
+    #weekly-schedule-class-roster li {
+      align-items: flex-start;
+    }
+    #weekly-schedule-class-roster [data-schedule-attendance],
+    #weekly-schedule-class-roster [data-edit-student-schedule] {
+      min-height: 34px;
+      padding: 7px 9px;
+    }
+    @media (max-width: 639px) {
+      #weekly-schedule-grid > section {
+        min-height: 220px;
+      }
+      #weekly-schedule-class-roster li {
+        padding: 12px;
+      }
+      #weekly-schedule-class-roster [data-schedule-attendance],
+      #weekly-schedule-class-roster [data-edit-student-schedule] {
+        flex: 1 1 88px;
+        text-align: center;
+      }
+    }
+
+    /* Thiên Vy Global: wine, ivory, and gold schedule identity */
+    body[data-app-page="page-director-weekly-schedule"] {
+      background:
+        radial-gradient(circle at 92% 4%, rgba(229, 169, 60, .055), transparent 19rem),
+        #f4f5f7;
+    }
+    body[data-app-page="page-director-weekly-schedule"] header.bg-\[\#8B1515\] {
+      background: linear-gradient(108deg, #5a1319 0%, #6f171f 68%, #791a20 100%);
+      border-bottom: 2px solid #c99a46;
+    }
+    .weekly-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #fff;
+      text-decoration: none;
+    }
+    .weekly-brand-logo {
+      width: 42px;
+      height: 42px;
+      flex: 0 0 42px;
+      border: 2px solid rgba(246, 201, 112, .9);
+      border-radius: 50%;
+      object-fit: cover;
+      background: #fff;
+    }
+    .weekly-toolbar {
+      border: 1px solid #e2e5ea !important;
+      border-top: 3px solid #721920 !important;
+      border-radius: 16px !important;
+      box-shadow: 0 6px 18px rgba(45, 51, 58, .055) !important;
+      background: #fff !important;
+    }
+    #weekly-schedule-range {
+      border-color: #e7dcc8 !important;
+      background: #fdf9ef !important;
+      color: #7a3730 !important;
+    }
+    #weekly-schedule-search {
+      border-color: #dde2e8 !important;
+      background: #f9fafb !important;
+    }
+    #weekly-schedule-prev,
+    #weekly-schedule-next,
+    #weekly-schedule-refresh {
+      border: 1px solid #e6ddd2;
+      color: #70313a;
+      background: #fff;
+    }
+    #weekly-schedule-current {
+      background: #74161d !important;
+      color: #fff !important;
+    }
+    .weekly-day-card {
+      border-color: #e1e4e8 !important;
+      border-radius: 14px !important;
+      background: #fff !important;
+      box-shadow: 0 4px 12px rgba(37, 49, 66, .055) !important;
+      overflow: hidden;
+    }
+    .weekly-day-card * {
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .weekly-day-card--today {
+      border-color: #c79a4c !important;
+      box-shadow: 0 6px 16px rgba(93, 49, 48, .09) !important;
+    }
+    .weekly-day-header {
+      height: 72px;
+      min-height: 72px;
+      margin: 8px 8px 0;
+      padding: 9px 8px;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex !important;
+      flex-direction: row !important;
+      justify-content: space-between !important;
+      align-items: center;
+      gap: 8px;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.03), transparent),
+        linear-gradient(112deg, #6a151b, #78191f);
+      color: #fff;
+      border-bottom: 2px solid #b88b3f;
+    }
+    .weekly-day-card--today .weekly-day-header {
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.06), transparent),
+        linear-gradient(112deg, #541219, #69151b);
+    }
+    .weekly-day-name {
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -.01em;
+      white-space: nowrap;
+    }
+    .weekly-day-header > div {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .weekly-day-today {
+      display: inline-flex;
+      max-width: 100%;
+      margin-top: 6px;
+      padding: 3px 8px;
+      border: 1px solid rgba(255, 228, 174, .7);
+      border-radius: 999px;
+      background: rgba(255, 245, 221, .14);
+      color: #ffe1a0;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .weekly-day-date {
+      display: inline-flex;
+      min-width: 46px;
+      min-height: 46px;
+      flex: 0 0 46px !important;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 224, 166, .8);
+      border-radius: 14px;
+      background: rgba(255, 250, 239, .96);
+      color: #7d171f;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 4px 10px rgba(54, 14, 18, .16);
+    }
+    .weekly-day-summary {
+      min-height: 34px;
+      border-bottom: 1px solid #edf0f3;
+      background: #fafbfc;
+      color: #7d8794;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .weekly-day-summary strong {
+      color: #6f2b31;
+      font-size: 10px;
+    }
+    .weekly-empty-state {
+      min-height: 128px;
+      flex-direction: column;
+      gap: 8px;
+      border: 1px dashed #dde2e7;
+      background: #fafbfc;
+      color: #98a0aa;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .weekly-empty-mark {
+      color: #c0a36c;
+      font-size: 13px;
+      line-height: 1;
+      transform: rotate(45deg);
+    }
+    #weekly-schedule-grid [data-open-weekly-schedule-class] {
+      min-height: 142px;
+      border: 1px solid #e0e4e8;
+      border-left: 3px solid #74161d;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: 0 3px 9px rgba(37,49,66,.045);
+      padding: 10px;
+    }
+    #weekly-schedule-grid [data-open-weekly-schedule-class] {
+      overflow: visible;
+    }
+    .weekly-class-top {
+      display: grid;
+      grid-template-columns: max-content minmax(34px, auto);
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      width: 100%;
+    }
+    .weekly-class-time {
+      min-width: 0;
+      max-width: 100%;
+      color: #75161d;
+      font-size: 12px;
+      font-weight: 900;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: visible;
+      text-overflow: unset;
+      font-variant-numeric: tabular-nums;
+    }
+    .weekly-class-count {
+      min-width: 30px;
+      max-width: 36px;
+      border-radius: 999px;
+      background: #f1f3f5;
+      color: #4b5563;
+      padding: 4px 5px;
+      text-align: center;
+      font-size: 9px;
+      font-weight: 800;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .weekly-class-teacher {
+      margin-top: 6px;
+      min-height: 30px;
+      white-space: normal;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      color: #64748b;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .weekly-class-card > div:last-of-type {
+      gap: 4px;
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: nowrap;
+    }
+    .weekly-class-card > div:last-of-type span {
+      min-width: 0;
+      flex: 1 1 50%;
+      text-align: center;
+      white-space: nowrap;
+    }
+    #weekly-schedule-grid [data-open-weekly-schedule-class]:hover {
+      border-color: #cfb273;
+      border-left-color: #b88b3f;
+      box-shadow: 0 6px 14px rgba(37,49,66,.09);
+    }
+    #weekly-schedule-class-modal > div > section {
+      border: 1px solid #dde1e5;
+      border-top: 3px solid #b88b3f;
+    }
+    #weekly-schedule-class-modal header {
+      background: linear-gradient(112deg, #5a1319, #74161d);
+    }
+
+    /* Student schedule modal: consistent, touch-friendly layout */
+    .student-schedule-dialog {
+      max-height: min(92vh, 780px);
+    }
+    .student-schedule-body {
+      min-height: 0;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+    }
+    .student-schedule-list-toolbar {
+      min-height: 44px;
+    }
+    .student-schedule-card {
+      border-color: #e1e5ea !important;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(37, 49, 66, .055);
+    }
+    .student-schedule-card-title {
+      color: #263142;
+      line-height: 1.35;
+    }
+    .student-schedule-card-detail {
+      color: #64748b;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    .student-schedule-card-actions {
+      width: 100%;
+    }
+    .student-schedule-action {
+      min-height: 44px;
+      flex: 1 1 130px;
+      align-items: center;
+      justify-content: center;
+      display: inline-flex;
+    }
+    .student-schedule-action--cancel {
+      color: #a12a32 !important;
+    }
+    .student-schedule-form {
+      border: 1px solid #dfe4ea !important;
+      border-top: 3px solid #8b1515 !important;
+      border-radius: 14px !important;
+      background: #fafbfc !important;
+      box-shadow: 0 5px 16px rgba(37, 49, 66, .055);
+    }
+    .student-schedule-form label,
+    .student-schedule-form legend {
+      color: #526074;
+    }
+    .student-schedule-form input,
+    .student-schedule-form select {
+      min-height: 44px;
+      border-color: #d4dae3 !important;
+      background: #fff !important;
+    }
+    .student-schedule-form-actions {
+      position: sticky;
+      bottom: -12px;
+      z-index: 2;
+      margin: 12px -12px -12px;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      border-top: 1px solid #e5e7eb;
+      background: rgba(250, 251, 252, .96);
+      backdrop-filter: blur(8px);
+    }
+    .student-schedule-primary-button,
+    .student-schedule-secondary-button {
+      min-height: 44px;
+    }
+    #modal-student-schedule header,
+    #student-schedule-modal header {
+      min-height: 58px;
+    }
+    #modal-student-schedule header button,
+    #student-schedule-modal header button {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .teacher-attendance-actions {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .teacher-attendance-action,
+    .teacher-attendance-count {
+      display: inline-flex;
+      min-height: 42px;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+    .teacher-attendance-action {
+      min-width: 112px;
+    }
+
+    @media (min-width: 640px) {
+      .student-schedule-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+      }
+      .student-schedule-card-actions {
+        width: auto;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+      }
+      .student-schedule-action {
+        flex: 0 0 auto;
+      }
+      .student-schedule-form-actions {
+        margin: 12px -16px -16px;
+        padding: 12px 16px;
+      }
+    }
+
+    @media (max-width: 639px) {
+      .teacher-attendance-actions {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch !important;
+        gap: 8px !important;
+      }
+      .teacher-attendance-action,
+      .teacher-attendance-count {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px !important;
+        white-space: normal;
+        text-align: center;
+      }
+      .teacher-attendance-count {
+        grid-column: span 2;
+      }
+      .weekly-day-header {
+        min-height: 72px;
+        height: 72px;
+      }
+      .student-schedule-modal {
+        align-items: flex-end !important;
+        padding: 0 !important;
+      }
+      .student-schedule-dialog {
+        width: 100% !important;
+        max-width: none !important;
+        max-height: 96dvh;
+        height: 96dvh;
+        border-width: 0;
+        border-radius: 18px 18px 0 0 !important;
+      }
+      .student-schedule-body {
+        flex: 1;
+        padding: 12px !important;
+      }
+      .student-schedule-list-toolbar {
+        align-items: stretch;
+      }
+      .student-schedule-list-toolbar .student-schedule-primary-button {
+        flex: 0 0 auto;
+      }
+      .student-schedule-card-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .student-schedule-action {
+        width: 100%;
+        min-width: 0;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+      }
+      .student-schedule-action--edit-series {
+        grid-column: 1 / -1;
+      }
+      .student-schedule-form-actions {
+        bottom: -12px;
+      }
+      .student-schedule-form-actions button {
+        flex: 1 1 50%;
+      }
+      #student-schedule-weekdays {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }

@@ -1122,6 +1122,144 @@ assert.strictEqual(
   'Schedule mutations must use the serialized write path to avoid overwriting student-row data.'
 );
 context.dispatchApiWriteWithLock_ = originalScheduleDispatchWrite;
+
+const originalSeriesEditStoreRead = context.scheduleStoreRead_;
+const originalSeriesEditStoreWrite = context.scheduleStoreWriteStudent_;
+const originalSeriesEditStudentLookup = context.scheduleStudentById_;
+const originalSeriesEditReadTeachers = context.readTeachers;
+const originalSeriesEditActor = context.trackerActor_;
+const seriesEditId = 'series-edit';
+let seriesEditStoredEntries = [
+  context.scheduleRecordRow_('SERIES', {
+    ID: seriesEditId,
+    'Student ID': 'HV-EDIT',
+    'TA ID': 'An',
+    'Series ID': seriesEditId,
+    'Schedule Type': 'FIXED',
+    'Start Time': '09:00',
+    'End Time': '10:00',
+    'Weekdays JSON': JSON.stringify(['MON']),
+    'Effective From': '2099-01-01',
+    Status: 'ACTIVE'
+  }),
+  context.scheduleRecordRow_('EVENT', {
+    ID: 'edit-past-present',
+    'Student ID': 'HV-EDIT',
+    'TA ID': 'An',
+    'Series ID': seriesEditId,
+    'Schedule Type': 'FIXED',
+    'Lesson Date': '2098-12-30',
+    'Start Time': '09:00',
+    'End Time': '10:00',
+    Status: 'PRESENT'
+  }),
+  context.scheduleRecordRow_('EVENT', {
+    ID: 'edit-future-1',
+    'Student ID': 'HV-EDIT',
+    'TA ID': 'An',
+    'Series ID': seriesEditId,
+    'Schedule Type': 'FIXED',
+    'Lesson Date': '2099-01-01',
+    'Start Time': '09:00',
+    'End Time': '10:00',
+    Status: 'SCHEDULED'
+  }),
+  context.scheduleRecordRow_('EVENT', {
+    ID: 'edit-future-2',
+    'Student ID': 'HV-EDIT',
+    'TA ID': 'An',
+    'Series ID': seriesEditId,
+    'Schedule Type': 'FIXED',
+    'Lesson Date': '2099-01-08',
+    'Start Time': '09:00',
+    'End Time': '10:00',
+    Status: 'SCHEDULED'
+  })
+].map((values, recordIndex) => ({ studentId: 'HV-EDIT', recordIndex, values }));
+let seriesEditWriteCount = 0;
+context.scheduleStoreRead_ = () => seriesEditStoredEntries.map(entry => ({
+  ...entry,
+  values: entry.values.slice()
+}));
+context.scheduleStoreWriteStudent_ = (studentId, records) => {
+  assert.strictEqual(studentId, 'HV-EDIT');
+  seriesEditWriteCount++;
+  seriesEditStoredEntries = records.map((values, recordIndex) => ({
+    studentId,
+    recordIndex,
+    values: values.slice()
+  }));
+};
+context.scheduleStudentById_ = studentId => studentId === 'HV-EDIT'
+  ? { id: studentId, name: 'Edit Student', assistants: ['An'] }
+  : null;
+context.readTeachers = () => [{ name: 'An' }, { name: 'Other TA' }];
+context.trackerActor_ = () => teacherActor;
+const seriesEditResult = context.scheduleUpdateSeries_('teacher-token', seriesEditId, 'EDIT', {
+  studentId: 'HV-EDIT',
+  teacher: 'Other TA',
+  weekdays: ['TUE', 'THU'],
+  effectiveFrom: '2099-01-01',
+  startTime: '15:00',
+  endTime: '16:30',
+  notes: 'Updated weekly lesson'
+});
+assert.strictEqual(seriesEditResult.status, 'success');
+assert.strictEqual(seriesEditResult.generated, 16, 'Editing a series must apply the selected weekdays for eight weeks.');
+assert.strictEqual(seriesEditWriteCount, 1, 'Editing a series must persist all updated events in one student-store write.');
+const storedEditedSeries = seriesEditStoredEntries.find(entry =>
+  entry.values[0] === 'SERIES' && entry.values[1] === seriesEditId
+);
+assert.deepStrictEqual(JSON.parse(storedEditedSeries.values[15]), ['TUE', 'THU']);
+assert.strictEqual(storedEditedSeries.values[3], 'Other TA');
+assert.strictEqual(storedEditedSeries.values[7], '15:00');
+assert.strictEqual(storedEditedSeries.values[8], '16:30');
+const preservedEditEvent = seriesEditStoredEntries.find(entry => entry.values[1] === 'edit-past-present');
+assert.strictEqual(preservedEditEvent.values[9], 'PRESENT', 'Editing a series must preserve past attendance.');
+const updatedSeriesEvents = seriesEditStoredEntries.filter(entry =>
+  entry.values[0] === 'EVENT'
+    && entry.values[4] === seriesEditId
+    && entry.values[9] === 'SCHEDULED'
+);
+assert.strictEqual(updatedSeriesEvents.length, 16);
+assert(updatedSeriesEvents.every(entry =>
+  entry.values[3] === 'Other TA'
+    && entry.values[7] === '15:00'
+    && entry.values[8] === '16:30'
+    && entry.values[10] === 'Updated weekly lesson'
+));
+seriesEditStoredEntries.push({
+  studentId: 'HV-EDIT',
+  recordIndex: seriesEditStoredEntries.length,
+  values: context.scheduleRecordRow_('EVENT', {
+    ID: 'edit-conflicting-event',
+    'Student ID': 'HV-EDIT',
+    'TA ID': 'An',
+    'Schedule Type': 'FLEXIBLE',
+    'Lesson Date': '2099-01-06',
+    'Start Time': '17:00',
+    'End Time': '18:00',
+    Status: 'SCHEDULED'
+  })
+});
+assert.throws(
+  () => context.scheduleUpdateSeries_('teacher-token', seriesEditId, 'EDIT', {
+    studentId: 'HV-EDIT',
+    teacher: 'Other TA',
+    weekdays: ['TUE', 'THU'],
+    effectiveFrom: '2099-01-06',
+    startTime: '17:30',
+    endTime: '18:30'
+  }),
+  /Học viên Edit Student đã có lịch ngày 2099-01-06 17:00-18:00/,
+  'Editing a series must reject conflicts before persisting changes.'
+);
+assert.strictEqual(seriesEditWriteCount, 1, 'Conflicting series edits must leave the stored schedule unchanged.');
+context.scheduleStoreRead_ = originalSeriesEditStoreRead;
+context.scheduleStoreWriteStudent_ = originalSeriesEditStoreWrite;
+context.scheduleStudentById_ = originalSeriesEditStudentLookup;
+context.readTeachers = originalSeriesEditReadTeachers;
+context.trackerActor_ = originalSeriesEditActor;
 context.scheduleAudit_ = originalScheduleAudit;
 context.scheduleNotify_ = originalScheduleNotify;
 context.requireSheet_ = originalScheduleRequireSheet;

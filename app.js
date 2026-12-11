@@ -425,6 +425,7 @@
     let scheduleCachePromise = null;
     let activeScheduleStudent = null;
     let activeScheduleEvent = null;
+    let activeScheduleSeries = null;
     let activeWeeklyScheduleClassKey = '';
     let weeklyScheduleClassTrigger = null;
     let directorWeekStart = new Date();
@@ -2612,6 +2613,11 @@
           student.feeStatus = result.feeStatus;
           saveAllDataToLocalStorage();
         }
+        void fetchScheduleData(true).then(() => {
+          if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
+            renderDirectorWeeklySchedule();
+          }
+        }).catch(() => {});
         showToast(`Đã lưu Buổi ${sessionIdx + 1} cho ${student.name}`);
         return true;
       } catch (error) {
@@ -3452,31 +3458,30 @@
         totalStudents += studentCount;
         const card = document.createElement('section');
         const isToday = dateKey === currentLocalDayKey();
-        card.className = `flex min-h-[240px] flex-col overflow-hidden rounded-2xl border ${
-          isToday ? 'border-amber-300 bg-amber-50/30 shadow-md shadow-amber-900/5' : 'border-slate-200 bg-white shadow-sm'
+        card.className = `weekly-day-card flex min-h-[250px] flex-col overflow-hidden rounded-2xl border ${
+          isToday ? 'weekly-day-card--today border-amber-300 bg-white shadow-md' : 'border-slate-200 bg-white shadow-sm'
         }`;
         card.setAttribute('aria-label', `${dayLabel}, ${classes.length} lớp, ${studentCount} học viên`);
         card.innerHTML = `
-          <header class="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3">
+          <header class="weekly-day-header flex items-center justify-between gap-3 px-3 py-3">
             <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <h2 class="text-sm font-extrabold ${isToday ? 'text-[#8B1515]' : 'text-slate-800'}">${dayLabel}</h2>
-                ${isToday ? '<span class="rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-amber-900">Hôm nay</span>' : ''}
-              </div>
-              <p class="mt-0.5 text-[11px] font-medium text-slate-500">${dateLabel}</p>
+              <p class="weekly-day-name">${dayLabel}</p>
+              ${isToday ? '<p class="weekly-day-today">Hôm nay</p>' : ''}
             </div>
-            <span class="shrink-0 rounded-full ${isToday ? 'bg-white text-amber-900' : 'bg-slate-100 text-slate-600'} px-2.5 py-1 text-[10px] font-bold">${classes.length} lớp</span>
+            <time class="weekly-day-date">${dateLabel}</time>
           </header>
-          <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-500">
-            <span>Sĩ số trong ngày</span>
-            <span class="text-slate-700">${studentCount} học viên</span>
+          <div class="weekly-day-summary flex items-center justify-between px-3 py-2">
+            <span>${classes.length} lớp học</span>
+            <strong>${studentCount} học viên</strong>
           </div>
           <div class="flex-1 space-y-2.5 p-2.5" data-day-classes></div>`;
         const classContainer = card.querySelector('[data-day-classes]');
         if (!classes.length) {
           const empty = document.createElement('p');
-          empty.className = 'flex min-h-28 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center text-[11px] leading-5 text-slate-400';
-          empty.textContent = search ? 'Không có ca phù hợp với nội dung tìm kiếm.' : 'Ngày này chưa có lịch học.';
+          empty.className = 'weekly-empty-state flex min-h-28 items-center justify-center rounded-xl px-3 py-5 text-center';
+          empty.innerHTML = search
+            ? '<span>Không tìm thấy ca phù hợp</span>'
+            : '<span class="weekly-empty-mark" aria-hidden="true">◆</span><span>Chưa có lịch học</span>';
           classContainer.append(empty);
         } else {
           classes.forEach(item => {
@@ -3490,16 +3495,16 @@
             const classCard = document.createElement('button');
             classCard.type = 'button';
             classCard.dataset.openWeeklyScheduleClass = scheduleClassKeyForCalendar(item);
-            classCard.className = 'group w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
+            classCard.className = 'weekly-class-card group w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
             classCard.setAttribute('aria-label',
               `Mở lớp ${item.startTime}-${item.endTime}, trợ giảng ${item.teacher}, ${students.length} học viên, ${presentCount} đã điểm danh, ${absentCount} vắng`
             );
             classCard.innerHTML = `
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-sm font-extrabold tracking-tight text-[#8B1515]">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
-                <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-700">${students.length} HS</span>
+              <div class="weekly-class-top">
+                <p class="weekly-class-time">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
+                <span class="weekly-class-count">${students.length} HS</span>
               </div>
-              <p class="mt-1.5 truncate text-[11px] font-medium text-slate-500">
+              <p class="weekly-class-teacher" title="${escapeHtml(item.teacher || 'Chưa phân công')}">
                 Trợ giảng <span class="font-bold text-slate-700">${escapeHtml(item.teacher || 'Chưa phân công')}</span>
               </p>
               <div class="mt-3 flex flex-wrap gap-1.5">
@@ -3511,8 +3516,6 @@
         }
         grid.append(card);
       }
-      document.getElementById('weekly-schedule-count').textContent =
-        `${totalClasses} lớp · ${totalStudents} học viên trong tuần này`;
     }
 
     function scheduleAttendancePriority(status) {
@@ -3612,8 +3615,12 @@
           ? 'bg-emerald-100 text-emerald-800'
           : status === 'ABSENT' ? 'bg-red-100 text-red-700'
             : 'bg-slate-100 text-slate-600';
-        const actions = canMarkAttendance ? `
-          <div class="flex shrink-0 gap-1">
+        const actions = `
+          <div class="flex shrink-0 flex-wrap gap-1">
+            <button type="button" data-edit-student-schedule="${escapeHtml(student.studentId)}"
+              aria-label="Mở và chỉnh sửa lịch của ${escapeHtml(student.name)}"
+              class="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:bg-slate-100">Sửa lịch</button>
+            ${canMarkAttendance ? `
             <button type="button" data-schedule-attendance="${escapeHtml(student.eventId)}"
               data-attendance-status="PRESENT" aria-label="Đánh dấu có mặt: ${escapeHtml(student.name)}"
               aria-pressed="${status === 'PRESENT'}"
@@ -3622,7 +3629,8 @@
               data-attendance-status="ABSENT" aria-label="Đánh dấu vắng: ${escapeHtml(student.name)}"
               aria-pressed="${status === 'ABSENT'}"
               class="rounded-md px-2 py-1 text-[10px] font-bold ${status === 'ABSENT' ? 'bg-red-700 text-white' : 'border border-red-200 text-red-700'}">Vắng</button>
-          </div>` : '';
+            ` : ''}
+          </div>`;
         return `
           <li class="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
@@ -3726,23 +3734,29 @@
       const cards = [...groups.values()].map(group => {
         const upcoming = group.find(item => item.date >= today && item.status === 'SCHEDULED') || group[0];
         const isSeries = Boolean(upcoming.seriesId);
+        const isMakeup = String(upcoming.scheduleType || '').toUpperCase() === 'MAKEUP'
+          || String(upcoming.status || '').toUpperCase() === 'MAKEUP';
         const dayLabels = [...new Set(group
           .map(item => SCHEDULE_DAY_LABELS[scheduleDayKeyFromDate(item.date)])
           .filter(Boolean))];
         const dayLabel = SCHEDULE_DAY_LABELS[scheduleDayKeyFromDate(upcoming.date)] || 'Ngày học';
+        const seriesStartDate = upcoming.date < today ? today : upcoming.date;
         const title = isSeries
           ? `Hàng tuần · ${dayLabels.join(', ') || dayLabel}`
-          : `${dayLabel} ${escapeHtml(upcoming.date)}`;
+          : isMakeup
+            ? `Học bù · ${dayLabel} ${escapeHtml(upcoming.date)}`
+            : `${dayLabel} ${escapeHtml(upcoming.date)}`;
         const detail = `${escapeHtml(upcoming.startTime || '')}–${escapeHtml(upcoming.endTime || '')} · ${escapeHtml(upcoming.teacher || '')}`;
         return `
-          <article class="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p class="text-xs font-bold text-slate-800">${title}</p>
-              <p class="mt-1 text-[11px] text-slate-600">${detail}</p>
+          <article class="student-schedule-card flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div class="student-schedule-card-copy min-w-0">
+              <p class="student-schedule-card-title text-xs font-bold text-slate-800">${title}</p>
+              <p class="student-schedule-card-detail mt-1 text-[11px] text-slate-600">${detail}</p>
             </div>
-            <div class="flex shrink-0 gap-2">
-              <button type="button" data-edit-schedule="${escapeHtml(upcoming.id)}" class="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-700">Đổi ca gần nhất</button>
-              <button type="button" data-cancel-schedule="${escapeHtml(isSeries ? upcoming.seriesId : upcoming.id)}" data-schedule-series="${isSeries ? 'true' : 'false'}" class="rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-bold text-red-700">${isSeries ? 'Dừng lịch lặp' : 'Hủy ca'}</button>
+            <div class="student-schedule-card-actions flex flex-wrap gap-2">
+              ${isSeries ? `<button type="button" data-edit-series="${escapeHtml(upcoming.seriesId)}" data-series-start="${escapeHtml(seriesStartDate)}" class="student-schedule-action student-schedule-action--edit-series rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-900 hover:bg-amber-100">Sửa lịch lặp</button>` : ''}
+              <button type="button" data-edit-schedule="${escapeHtml(upcoming.id)}" class="student-schedule-action student-schedule-action--edit rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-700 hover:bg-slate-50">${isSeries ? 'Sửa buổi này' : 'Sửa buổi'}</button>
+              <button type="button" data-cancel-schedule="${escapeHtml(isSeries ? upcoming.seriesId : upcoming.id)}" data-schedule-series="${isSeries ? 'true' : 'false'}" class="student-schedule-action student-schedule-action--cancel rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700 hover:bg-red-50">${isSeries ? 'Dừng lịch lặp' : 'Hủy ca'}</button>
             </div>
           </article>`;
       });
@@ -3767,26 +3781,67 @@
       else if (assigned.length) select.value = assigned[0];
     }
 
+    function populateStudentScheduleMakeupOriginal(selectedId = '') {
+      const select = document.getElementById('student-schedule-makeup-original');
+      if (!select || !activeScheduleStudent) return;
+      const originalEvents = (scheduleCache?.schedule || [])
+        .filter(item =>
+          String(item.studentId) === String(activeScheduleStudent.id)
+          && String(item.status || '').toUpperCase() !== 'MAKEUP'
+          && String(item.scheduleType || '').toUpperCase() !== 'MAKEUP'
+        )
+        .sort((left, right) =>
+          String(left.date).localeCompare(String(right.date))
+          || String(left.startTime).localeCompare(String(right.startTime))
+        );
+      select.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = originalEvents.length ? '-- Chọn buổi cần học bù --' : '-- Chưa có buổi gốc --';
+      select.append(placeholder);
+      originalEvents.forEach(item => {
+        const option = document.createElement('option');
+        option.value = item.id;
+        const labelDay = SCHEDULE_DAY_LABELS[scheduleDayKeyFromDate(item.date)] || 'Ngày học';
+        option.textContent = `${labelDay} ${displayScheduleWeekDate(new Date(`${item.date}T12:00:00`))} · ${item.startTime}-${item.endTime}`;
+        select.append(option);
+      });
+      if (selectedId && [...select.options].some(option => option.value === selectedId)) {
+        select.value = selectedId;
+      }
+    }
+
     function openStudentScheduleForm(eventId = '') {
       const form = document.getElementById('student-schedule-form');
       const event = eventId
         ? scheduleCache?.schedule?.find(item => String(item.id) === String(eventId))
         : null;
       activeScheduleEvent = event || null;
+      activeScheduleSeries = null;
       form.reset();
       document.getElementById('student-schedule-error').classList.add('hidden');
       document.getElementById('student-schedule-form').classList.remove('hidden');
       document.getElementById('student-schedule-form-title').textContent =
         event ? 'Đổi ca học' : 'Xếp ca học';
+      const hint = document.getElementById('student-schedule-form-hint');
+      hint.textContent = event
+        ? 'Chỉ thay đổi buổi này; các buổi khác trong lịch lặp vẫn giữ nguyên.'
+        : '';
+      hint.classList.toggle('hidden', !event);
       const now = new Date();
       const today = currentLocalDayKey();
       document.getElementById('student-schedule-from').value = today;
       document.getElementById('student-schedule-date').value = today;
-      document.getElementById('student-schedule-type').value = event ? 'FLEXIBLE' : 'FIXED';
+      document.getElementById('student-schedule-from').removeAttribute('min');
+      document.getElementById('student-schedule-from-label').textContent = 'Bắt đầu từ';
+      const eventType = String(event?.scheduleType || '').toUpperCase();
+      document.getElementById('student-schedule-type').value =
+        event ? (eventType === 'MAKEUP' ? 'MAKEUP' : 'FLEXIBLE') : 'FIXED';
       if (event) {
         document.getElementById('student-schedule-date').value = event.date;
         document.getElementById('student-schedule-start').value = event.startTime;
         populateStudentScheduleTeacherSelect(event.teacher);
+        populateStudentScheduleMakeupOriginal(event.originalEventId || '');
       } else {
         document.getElementById('student-schedule-start').value = '15:00';
         const todayKey = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][now.getDay()];
@@ -3794,6 +3849,7 @@
           input.checked = input.value === todayKey;
         });
         populateStudentScheduleTeacherSelect();
+        populateStudentScheduleMakeupOriginal();
       }
       const duration = event
         ? (Number(event.endTime.slice(0, 2)) * 60 + Number(event.endTime.slice(3, 5)))
@@ -3803,24 +3859,97 @@
         ? String(duration)
         : '90';
       document.getElementById('student-schedule-notes').value = event?.notes || '';
-      updateStudentScheduleFormFields(Boolean(event));
+      updateStudentScheduleFormFields();
+      requestAnimationFrame(() => {
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
     }
 
-    function updateStudentScheduleFormFields(isEditing = Boolean(activeScheduleEvent)) {
-      const isWeekly = !isEditing
-        && document.getElementById('student-schedule-type').value === 'FIXED';
-      document.getElementById('student-schedule-type-wrap').classList.toggle('hidden', isEditing);
-      document.getElementById('student-schedule-weekly-fields').classList.toggle('sm:grid-cols-2', !isEditing);
+    function openStudentScheduleSeriesForm(seriesId, effectiveFrom) {
+      if (!activeScheduleStudent || !seriesId) return;
+      const seriesEvents = (scheduleCache?.schedule || [])
+        .filter(item => String(item.seriesId) === String(seriesId));
+      const requestedStartDate = String(effectiveFrom || currentLocalDayKey());
+      const startDate = requestedStartDate < currentLocalDayKey() ? currentLocalDayKey() : requestedStartDate;
+      const orderedEvents = [...seriesEvents].sort((left, right) =>
+        String(left.date).localeCompare(String(right.date))
+          || String(left.startTime).localeCompare(String(right.startTime))
+      );
+      const scheduledEvents = orderedEvents.filter(item =>
+        item.status === 'SCHEDULED' && item.date >= startDate
+      );
+      const firstEvent = scheduledEvents[0] || orderedEvents[0];
+      if (!firstEvent) {
+        showToast('Không tìm thấy chuỗi lịch cần chỉnh sửa.', 'error');
+        return;
+      }
+
+      activeScheduleEvent = null;
+      activeScheduleSeries = { seriesId, effectiveFrom: startDate };
+      const form = document.getElementById('student-schedule-form');
+      form.reset();
+      document.getElementById('student-schedule-error').classList.add('hidden');
+      form.classList.remove('hidden');
+      document.getElementById('student-schedule-form-title').textContent = 'Sửa lịch hàng tuần';
+      const hint = document.getElementById('student-schedule-form-hint');
+      hint.textContent = 'Thay đổi áp dụng từ ngày đã chọn trở đi. Các buổi đã qua và điểm danh được giữ nguyên.';
+      hint.classList.remove('hidden');
+      document.getElementById('student-schedule-type').value = 'FIXED';
+      const fromInput = document.getElementById('student-schedule-from');
+      fromInput.value = startDate;
+      fromInput.min = startDate;
+      document.getElementById('student-schedule-from-label').textContent = 'Áp dụng từ ngày';
+      const weekdays = [...new Set((scheduledEvents.length ? scheduledEvents : seriesEvents)
+        .map(item => scheduleDayKeyFromDate(item.date))
+        .filter(Boolean))];
+      document.querySelectorAll('input[name="student-schedule-weekday"]').forEach(input => {
+        input.checked = weekdays.includes(input.value);
+      });
+      document.getElementById('student-schedule-start').value = firstEvent.startTime || '15:00';
+      populateStudentScheduleTeacherSelect(firstEvent.teacher);
+      const duration = (Number(firstEvent.endTime?.slice(0, 2)) * 60 + Number(firstEvent.endTime?.slice(3, 5)))
+        - (Number(firstEvent.startTime?.slice(0, 2)) * 60 + Number(firstEvent.startTime?.slice(3, 5)));
+      document.getElementById('student-schedule-duration').value = ['45', '60', '90'].includes(String(duration))
+        ? String(duration)
+        : '90';
+      document.getElementById('student-schedule-notes').value = firstEvent.notes || '';
+      updateStudentScheduleFormFields();
+      requestAnimationFrame(() => {
+        form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    }
+
+    function updateStudentScheduleFormFields() {
+      const isEditingOccurrence = Boolean(activeScheduleEvent);
+      const isEditingSeries = Boolean(activeScheduleSeries);
+      const selectedType = document.getElementById('student-schedule-type').value;
+      const isWeekly = !isEditingOccurrence
+        && selectedType === 'FIXED';
+      const isMakeup = isEditingOccurrence
+        ? String(activeScheduleEvent?.scheduleType || '').toUpperCase() === 'MAKEUP'
+        : selectedType === 'MAKEUP';
+      const isOneOff = selectedType === 'FLEXIBLE' || isMakeup;
+      document.getElementById('student-schedule-type-wrap').classList.toggle(
+        'hidden',
+        isEditingOccurrence || isEditingSeries
+      );
+      document.getElementById('student-schedule-weekly-fields').classList.toggle(
+        'sm:grid-cols-2',
+        !isEditingOccurrence
+      );
       document.getElementById('student-schedule-weekdays-wrap').classList.toggle('hidden', !isWeekly);
       document.getElementById('student-schedule-from-wrap').classList.toggle('hidden', !isWeekly);
-      document.getElementById('student-schedule-date-wrap').classList.toggle('hidden', isWeekly);
+      document.getElementById('student-schedule-date-wrap').classList.toggle('hidden', !isOneOff);
+      document.getElementById('student-schedule-makeup-wrap').classList.toggle('hidden', !isMakeup);
       document.getElementById('student-schedule-from').required = isWeekly;
-      document.getElementById('student-schedule-date').required = !isWeekly;
+      document.getElementById('student-schedule-date').required = isOneOff;
+      document.getElementById('student-schedule-makeup-original').required = isMakeup && !isEditingOccurrence;
     }
 
     function closeStudentScheduleForm() {
       document.getElementById('student-schedule-form')?.classList.add('hidden');
       activeScheduleEvent = null;
+      activeScheduleSeries = null;
     }
 
     async function saveStudentSchedule(event) {
@@ -3828,9 +3957,12 @@
       if (!activeScheduleStudent) return;
       const saveButton = document.getElementById('student-schedule-save');
       const error = document.getElementById('student-schedule-error');
-      const isEditing = Boolean(activeScheduleEvent);
-      const scheduleType = isEditing
-        ? 'FLEXIBLE'
+      const isEditingOccurrence = Boolean(activeScheduleEvent);
+      const isEditingSeries = Boolean(activeScheduleSeries);
+      const scheduleType = isEditingSeries
+        ? 'FIXED'
+        : isEditingOccurrence
+          ? (String(activeScheduleEvent?.scheduleType || '').toUpperCase() === 'MAKEUP' ? 'MAKEUP' : 'FLEXIBLE')
         : document.getElementById('student-schedule-type').value;
       error.classList.add('hidden');
       saveButton.disabled = true;
@@ -3849,6 +3981,20 @@
         saveButton.disabled = false;
         return;
       }
+      if (scheduleType === 'MAKEUP') {
+        if (!lessonDate) {
+          error.textContent = 'Vui lòng chọn ngày học bù.';
+          error.classList.remove('hidden');
+          saveButton.disabled = false;
+          return;
+        }
+        if (!isEditingOccurrence && !document.getElementById('student-schedule-makeup-original').value) {
+          error.textContent = 'Vui lòng chọn buổi gốc cần học bù.';
+          error.classList.remove('hidden');
+          saveButton.disabled = false;
+          return;
+        }
+      }
       const startTime = document.getElementById('student-schedule-start').value;
       const duration = Number(document.getElementById('student-schedule-duration').value);
       const endMinutes = Number(startTime.slice(0, 2)) * 60 + Number(startTime.slice(3, 5)) + duration;
@@ -3860,10 +4006,37 @@
         notes: document.getElementById('student-schedule-notes').value.trim()
       };
       try {
-        if (activeScheduleEvent) {
-          schedule.scheduleType = 'FLEXIBLE';
+        if (activeScheduleSeries) {
+          await apiCall('updateScheduleSeries', {
+            seriesId: activeScheduleSeries.seriesId,
+            action: 'EDIT',
+            input: {
+              studentId: activeScheduleStudent.id,
+              teacher: schedule.teacher,
+              scheduleType: 'FIXED',
+              weekdays,
+              effectiveFrom: document.getElementById('student-schedule-from').value,
+              startTime: schedule.startTime,
+              endTime: schedule.endTime,
+              notes: schedule.notes
+            }
+          });
+        } else if (activeScheduleEvent) {
+          schedule.scheduleType = scheduleType;
           schedule.lessonDate = lessonDate;
           await apiCall('saveSchedule', { schedule, previous: activeScheduleEvent });
+        } else if (scheduleType === 'MAKEUP') {
+          await apiCall('createMakeupSchedule', {
+            makeup: {
+              studentId: activeScheduleStudent.id,
+              originalEventId: document.getElementById('student-schedule-makeup-original').value,
+              lessonDate,
+              startTime: schedule.startTime,
+              endTime: schedule.endTime,
+              reason: schedule.notes,
+              teacher: schedule.teacher
+            }
+          });
         } else if (scheduleType === 'FLEXIBLE') {
           schedule.scheduleType = 'FLEXIBLE';
           schedule.lessonDate = lessonDate;
@@ -3878,9 +4051,14 @@
         closeStudentScheduleForm();
         await loadScheduleDirectory(true);
         renderStudentScheduleList();
-        showToast(isEditing
-          ? 'Đã đổi ca học.'
-          : scheduleType === 'FLEXIBLE' ? 'Đã xếp buổi linh hoạt.' : 'Đã xếp ca học hàng tuần.');
+        showToast(isEditingSeries
+          ? 'Đã cập nhật lịch lặp từ ngày đã chọn.'
+          : isEditingOccurrence ? 'Đã đổi ca học.'
+          : scheduleType === 'MAKEUP'
+            ? 'Đã xếp buổi học bù.'
+            : scheduleType === 'FLEXIBLE'
+              ? 'Đã xếp buổi linh hoạt.'
+              : 'Đã xếp ca học hàng tuần.');
       } catch (saveError) {
         error.textContent = saveError.message || 'Không lưu được lịch học.';
         error.classList.remove('hidden');
@@ -4926,6 +5104,14 @@
         if (button) void openStudentSchedule(button.dataset.openStudentSchedule);
       });
       document.getElementById('student-schedule-list')?.addEventListener('click', event => {
+        const seriesButton = event.target.closest('[data-edit-series]');
+        if (seriesButton) {
+          openStudentScheduleSeriesForm(
+            seriesButton.dataset.editSeries,
+            seriesButton.dataset.seriesStart
+          );
+          return;
+        }
         const editButton = event.target.closest('[data-edit-schedule]');
         if (editButton) {
           openStudentScheduleForm(editButton.dataset.editSchedule);
@@ -4943,7 +5129,7 @@
       document.getElementById('student-schedule-form')?.addEventListener('submit', saveStudentSchedule);
       document.getElementById('student-schedule-type')?.addEventListener(
         'change',
-        () => updateStudentScheduleFormFields(false)
+        updateStudentScheduleFormFields
       );
       document.getElementById('student-schedule-cancel')?.addEventListener('click', closeStudentScheduleForm);
       document.getElementById('schedule-student-search')?.addEventListener('input', renderScheduleStudentBrowser);
@@ -4968,6 +5154,13 @@
         if (button) openWeeklyScheduleClass(button.dataset.openWeeklyScheduleClass, button);
       });
       document.getElementById('weekly-schedule-class-roster')?.addEventListener('click', event => {
+        const editButton = event.target.closest('[data-edit-student-schedule]');
+        if (editButton) {
+          const studentId = editButton.dataset.editStudentSchedule;
+          closeWeeklyScheduleClass();
+          void openStudentSchedule(studentId);
+          return;
+        }
         const button = event.target.closest('[data-schedule-attendance]');
         if (button) void updateWeeklyScheduleAttendance(button);
       });

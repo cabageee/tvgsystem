@@ -53,9 +53,7 @@ assert(
   weeklySchedulePage.includes('id="page-director-weekly-schedule"')
     && weeklySchedulePage.includes('id="weekly-schedule-grid"')
     && weeklySchedulePage.includes('id="weekly-schedule-class-modal"')
-    && weeklySchedulePage.includes('xl:grid-cols-7')
     && weeklySchedulePage.includes('overflow-x-auto pb-2')
-    && weeklySchedulePage.includes('xl:min-w-[1120px]')
     && weeklySchedulePage.includes('aria-label="Tìm học viên hoặc trợ giảng"')
     && sharedScript.includes('function renderDirectorWeeklySchedule()')
     && sharedScript.includes('function renderWeeklyScheduleClassDetails(item)')
@@ -65,8 +63,17 @@ assert(
 );
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
 assert(
+  weeklySchedulePage.includes('id="modal-student-schedule"')
+    && sharedScript.includes('data-edit-student-schedule')
+    && sharedScript.includes('function openStudentScheduleSeriesForm')
+    && sharedScript.includes("action: 'EDIT'"),
+  'The weekly calendar must let signed-in users open the full schedule editor for each student.'
+);
+assert(
   assignmentsPage.includes('name="student-schedule-weekday"')
     && assignmentsPage.includes('value="FLEXIBLE">Buổi linh hoạt (không lặp lại theo tuần)')
+    && assignmentsPage.includes('id="student-schedule-form-hint"')
+    && assignmentsPage.includes('id="student-schedule-from-label"')
     && assignmentsPage.includes('role="dialog" aria-modal="true"')
     && sharedScript.includes("schedule.scheduleType = 'FLEXIBLE';")
     && sharedScript.includes('schedule.lessonDate = lessonDate;')

@@ -508,7 +508,7 @@
             </div>
           </a>
           <div class="flex gap-1 sm:hidden">
-            <a href="assignments.html" aria-label="Lịch học theo học viên" title="Lịch học theo học viên" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">🗓️</a>
+            <a href="assignments.html" aria-label="Lịch học" title="Lịch học" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">🗓️</a>
             <button onclick="showPage('page-change-password')" aria-label="Đổi mật khẩu" title="Đổi mật khẩu" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">🔑</button>
             <button onclick="logout()" class="text-[11px] bg-white/10 hover:bg-white/20 px-2 py-1.5 rounded-lg transition shrink-0">Đăng xuất</button>
           </div>
@@ -567,12 +567,12 @@
             <h2 class="text-sm sm:text-base font-bold">Lớp Phụ Trách: <span id="teacher-class-name" class="text-amber-300">...</span></h2>
             <p class="text-xs text-emerald-100 mt-1">Bấm “Điểm danh hôm nay” trên thẻ học viên để ghi nhận nhanh, không cần nhập ngày.</p>
           </div>
-          <div class="flex items-center gap-2 w-full sm:w-auto">
-            <a href="assignments.html" class="flex-1 sm:flex-none bg-amber-400 hover:bg-amber-500 text-center text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🗓️ Lịch học theo học viên</a>
-            <button onclick="fetchDataFromGoogleSheet(true)" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🔄 Làm mới</button>
-            <button onclick="openAddStudentModal()" class="flex-1 sm:flex-none bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">➕ Thêm HV</button>
-            <button id="teacher-manager-assignment-link" type="button" onclick="showPage('page-director-list')" class="hidden flex-1 sm:flex-none bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">📋 Phân công</button>
-            <span class="flex-1 sm:flex-none text-center text-xs font-mono bg-emerald-900/60 px-3 py-2 rounded-xl border border-emerald-700 font-bold">Sĩ số: <strong id="teacher-student-count" class="text-amber-300">0</strong></span>
+          <div class="teacher-attendance-actions flex items-center gap-2 w-full sm:w-auto">
+            <a href="assignments.html" class="teacher-attendance-action bg-amber-400 hover:bg-amber-500 text-center text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🗓️ Lịch học</a>
+            <button type="button" onclick="fetchDataFromGoogleSheet(true)" class="teacher-attendance-action bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">🔄 Làm mới</button>
+            <button type="button" onclick="openAddStudentModal()" class="teacher-attendance-action bg-white/20 hover:bg-white/30 text-white font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">➕ Thêm HV</button>
+            <button id="teacher-manager-assignment-link" type="button" onclick="showPage('page-director-list')" class="teacher-attendance-action hidden bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3.5 py-2 rounded-xl text-xs active:scale-[0.98]">📋 Phân công</button>
+            <span class="teacher-attendance-count text-center text-xs font-mono bg-emerald-900/60 px-3 py-2 rounded-xl border border-emerald-700 font-bold">Sĩ số: <strong id="teacher-student-count" class="text-amber-300">0</strong></span>
           </div>
         </div>
         <section id="teacher-task-panel" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" aria-labelledby="teacher-task-heading">
