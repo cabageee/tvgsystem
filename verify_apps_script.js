@@ -18,6 +18,13 @@ const sharedScript = fs.readFileSync(path.join(outputDirectory, 'SharedScript.ht
 const sharedScriptMatch = sharedScript.match(/^<script>\s*([\s\S]*?)\s*<\/script>$/);
 assert(sharedScriptMatch, 'Shared Apps Script JavaScript wrapper is invalid.');
 new Function(sharedScriptMatch[1]);
+const sharedStyles = fs.readFileSync(path.join(outputDirectory, 'SharedStyles.html'), 'utf8');
+assert(
+  sharedStyles.includes('#app-container .weekly-day-header > div')
+    && sharedStyles.includes('min-height: 0;')
+    && sharedStyles.includes('padding: 0;'),
+  'The weekly day label must not inherit the global header sizing and padding.'
+);
 
 const staticSchedule = fs.readFileSync(path.join(__dirname, 'schedule.html'), 'utf8');
 assert(

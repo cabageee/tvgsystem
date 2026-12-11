@@ -3068,6 +3068,12 @@
       max-width: 100%;
       overflow: hidden;
     }
+    #app-container .weekly-day-header > div {
+      width: auto;
+      min-height: 0;
+      height: auto;
+      padding: 0;
+    }
     .weekly-day-today {
       display: inline-flex;
       max-width: 100%;
