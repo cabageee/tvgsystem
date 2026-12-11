@@ -279,6 +279,30 @@ function verifySkippingRecurringOccurrence() {
   assert.deepStrictEqual(auditActions, ['SKIP']);
 }
 
+function verifySeriesActionRouting() {
+  let routedArguments;
+  const dispatch = compileBackendFunction('dispatchApiAction_', {
+    scheduleUpdateSeries_: (...args) => {
+      routedArguments = args;
+      return { status: 'success' };
+    }
+  });
+  const input = { reason: 'Stop from schedule' };
+  const result = dispatch({
+    action: 'updateScheduleSeries',
+    token: 'manager-token',
+    seriesId: 'series-1',
+    seriesAction: 'END',
+    input
+  });
+
+  assert.strictEqual(result.status, 'success');
+  assert.deepStrictEqual(routedArguments, ['manager-token', 'series-1', 'END', input]);
+  assert.match(app, /const request = \{ \.\.\.payload, action \};/);
+  assert.match(app, /apiCall\('updateScheduleSeries', \{[\s\S]*?seriesAction: 'EDIT'/);
+  assert.match(app, /apiCall\('updateScheduleSeries', \{[\s\S]*?seriesAction: 'END'/);
+}
+
 const fetchScheduleDataMatch = app.match(
   /    async function fetchScheduleData\(forceRefresh = false\) \{[\s\S]*?\n    \}/
 );
@@ -341,6 +365,7 @@ verifyEndingRecurringSchedule();
 verifyDeletingOneScheduledLesson();
 verifyCreatingMakeupLesson();
 verifySkippingRecurringOccurrence();
+verifySeriesActionRouting();
 console.log('Schedule edit, end-series, delete, makeup, and skip behavior OK.');
 verifyForcedRefreshAndRequestOrdering().catch(error => {
   console.error(error);

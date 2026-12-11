@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby5pQBdsPTKDZFhNSNHXKXB9MO9NjUwFe3eq3f0vzsVPOkIg2B2WY4Z7VJ9CzeQaK5n/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx4E1jKUK9FY6FFvxazNp61yhEUJ6lpPOACXhxZYtawTgAEzJHk7wbu97gw7r1GtX23/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -660,7 +660,7 @@
 
     // Call GAS Backend
     function apiCall(action, payload = {}) {
-      const request = { action, ...payload };
+      const request = { ...payload, action };
       const sessionToken = action === 'verifyLogin' || action === 'getLoginOptions'
         ? ''
         : payload.token || sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') || '';
@@ -4013,7 +4013,7 @@
         if (activeScheduleSeries) {
           const result = await apiCall('updateScheduleSeries', {
             seriesId: activeScheduleSeries.seriesId,
-            action: 'EDIT',
+            seriesAction: 'EDIT',
             input: {
               studentId: activeScheduleStudent.id,
               teacher: schedule.teacher,
@@ -4098,7 +4098,7 @@
         if (isSeries) {
           const result = await apiCall('updateScheduleSeries', {
             seriesId: id,
-            action: 'END',
+            seriesAction: 'END',
             input: { reason: 'Dừng từ phân công học viên' }
           });
           if (result?.status !== 'success') {

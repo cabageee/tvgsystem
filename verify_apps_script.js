@@ -88,7 +88,7 @@ assert(
   weeklySchedulePage.includes('id="modal-student-schedule"')
     && sharedScript.includes('data-edit-student-schedule')
     && sharedScript.includes('function openStudentScheduleSeriesForm')
-    && sharedScript.includes("action: 'EDIT'"),
+    && sharedScript.includes("seriesAction: 'EDIT'"),
   'The weekly calendar must let signed-in users open the full schedule editor for each student.'
 );
 assert(

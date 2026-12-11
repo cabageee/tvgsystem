@@ -1275,7 +1275,7 @@ function dispatchApiAction_(payload, actor) {
     case 'skipScheduleOccurrence':
       return scheduleSkipOccurrence_(payload.token, payload.eventId, payload.reason);
     case 'updateScheduleSeries':
-      return scheduleUpdateSeries_(payload.token, payload.seriesId, payload.action, payload.input);
+      return scheduleUpdateSeries_(payload.token, payload.seriesId, payload.seriesAction, payload.input);
     case 'trackerClearArchivedMonth':
       return trackerClearArchivedMonth_(payload.token, payload.month);
     case 'getData':

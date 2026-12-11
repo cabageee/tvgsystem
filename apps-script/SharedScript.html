@@ -661,7 +661,7 @@
 
     // Call GAS Backend
     function apiCall(action, payload = {}) {
-      const request = { action, ...payload };
+      const request = { ...payload, action };
       const sessionToken = action === 'verifyLogin' || action === 'getLoginOptions'
         ? ''
         : payload.token || sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') || '';
@@ -4014,7 +4014,7 @@
         if (activeScheduleSeries) {
           const result = await apiCall('updateScheduleSeries', {
             seriesId: activeScheduleSeries.seriesId,
-            action: 'EDIT',
+            seriesAction: 'EDIT',
             input: {
               studentId: activeScheduleStudent.id,
               teacher: schedule.teacher,
@@ -4099,7 +4099,7 @@
         if (isSeries) {
           const result = await apiCall('updateScheduleSeries', {
             seriesId: id,
-            action: 'END',
+            seriesAction: 'END',
             input: { reason: 'Dừng từ phân công học viên' }
           });
           if (result?.status !== 'success') {
