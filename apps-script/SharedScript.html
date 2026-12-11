@@ -840,6 +840,12 @@
           }
           trackerManagerName = String(res.config?.trackerManager || '').trim();
           trackerManagerLoaded = true;
+          if (currentUserRole !== 'director') {
+            const resolvedRole = trackerManagerName === currentUserName ? 'manager' : 'teacher';
+            if (currentUserRole !== resolvedRole) {
+              loginAs(resolvedRole, currentUserName, true);
+            }
+          }
 
           const hasChanged = previousData !== JSON.stringify([
             studentsData,
@@ -3760,7 +3766,9 @@
             <div class="student-schedule-card-actions flex flex-wrap gap-2">
               ${isSeries ? `<button type="button" data-edit-series="${escapeHtml(upcoming.seriesId)}" data-series-start="${escapeHtml(seriesStartDate)}" class="student-schedule-action student-schedule-action--edit-series rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] font-bold text-amber-900 hover:bg-amber-100">Sửa lịch lặp</button>` : ''}
               <button type="button" data-edit-schedule="${escapeHtml(upcoming.id)}" class="student-schedule-action student-schedule-action--edit rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-bold text-slate-700 hover:bg-slate-50">${isSeries ? 'Sửa buổi này' : 'Sửa buổi'}</button>
-              <button type="button" data-cancel-schedule="${escapeHtml(isSeries ? upcoming.seriesId : upcoming.id)}" data-schedule-series="${isSeries ? 'true' : 'false'}" class="student-schedule-action student-schedule-action--cancel rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700 hover:bg-red-50">${isSeries ? 'Dừng lịch lặp' : 'Hủy ca'}</button>
+              ${isSeries ? `<button type="button" data-cancel-schedule="${escapeHtml(upcoming.id)}" data-schedule-series="false" data-series-occurrence="true" class="student-schedule-action student-schedule-action--cancel rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700 hover:bg-red-50">Xóa buổi này</button>
+              <button type="button" data-cancel-schedule="${escapeHtml(upcoming.seriesId)}" data-schedule-series="true" class="student-schedule-action student-schedule-action--cancel-series rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700 hover:bg-red-50">Dừng lịch lặp</button>`
+                : `<button type="button" data-cancel-schedule="${escapeHtml(upcoming.id)}" data-schedule-series="false" class="student-schedule-action student-schedule-action--cancel rounded-lg border border-red-200 px-3 py-2 text-[10px] font-bold text-red-700 hover:bg-red-50">Xóa buổi</button>`}
             </div>
           </article>`;
       });
@@ -4092,8 +4100,13 @@
       }
     }
 
-    async function cancelStudentSchedule(id, isSeries) {
-      if (!window.confirm(isSeries ? 'Dừng lịch lặp này và các ca tương lai?' : 'Hủy ca học này?')) return;
+    async function cancelStudentSchedule(id, isSeries, isSeriesOccurrence = false) {
+      const confirmation = isSeries
+        ? 'Dừng lịch lặp này và các ca tương lai?'
+        : isSeriesOccurrence
+          ? 'Xóa riêng buổi học này? Các buổi khác trong lịch lặp sẽ không bị ảnh hưởng.'
+          : 'Xóa buổi học này?';
+      if (!window.confirm(confirmation)) return;
       let mutationSucceeded = false;
       try {
         if (isSeries) {
@@ -4116,7 +4129,9 @@
         mutationSucceeded = true;
         await loadScheduleDirectory(true);
         renderStudentScheduleList();
-        showToast(isSeries ? 'Đã dừng lịch lặp.' : 'Đã hủy ca học.');
+        showToast(isSeries
+          ? 'Đã dừng lịch lặp.'
+          : isSeriesOccurrence ? 'Đã xóa riêng buổi học.' : 'Đã xóa buổi học.');
       } catch (error) {
         showToast(mutationSucceeded
           ? `Lịch đã được cập nhật nhưng chưa tải lại được: ${error.message}`
@@ -5167,7 +5182,8 @@
         if (cancelButton) {
           void cancelStudentSchedule(
             cancelButton.dataset.cancelSchedule,
-            cancelButton.dataset.scheduleSeries === 'true'
+            cancelButton.dataset.scheduleSeries === 'true',
+            cancelButton.dataset.seriesOccurrence === 'true'
           );
         }
       });

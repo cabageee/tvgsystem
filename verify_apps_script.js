@@ -65,11 +65,12 @@ const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.
 const teacherAttendancePage = fs.readFileSync(path.join(outputDirectory, 'TeacherAttendance.html'), 'utf8');
 assert(
   teacherAttendancePage.includes('id="teacher-manager-assignment-link"')
+    && teacherAttendancePage.includes('href="?page=assignments"')
     && teacherAttendancePage.includes('Phân công &amp; lịch học')
     && teacherAttendancePage.includes('id="manager-daily-summary-link"')
-    && teacherAttendancePage.includes("showPage('page-daily-summary')")
+    && teacherAttendancePage.includes('href="?page=daily-summary"')
     && sharedScript.includes('dailySummaryLink.classList.toggle(\'hidden\', !isManager)'),
-  'Managers must have the assignment and daily attendance shortcuts with access to the daily summary.'
+  'Manager shortcuts must link directly to the director assignment and daily summary pages.'
 );
 assert(
   sharedScript.includes("const hasDirectorPermissions = ['director', 'manager'].includes(currentUserRole);")
@@ -92,6 +93,15 @@ assert(
     && sharedScript.includes('function openStudentScheduleSeriesForm')
     && sharedScript.includes("seriesAction: 'EDIT'"),
   'The weekly calendar must let signed-in users open the full schedule editor for each student.'
+);
+assert(
+  sharedScript.includes('data-series-occurrence="true"')
+    && sharedScript.includes('data-cancel-schedule="${escapeHtml(upcoming.id)}" data-schedule-series="false" data-series-occurrence="true"')
+    && sharedScript.includes('data-cancel-schedule="${escapeHtml(upcoming.seriesId)}" data-schedule-series="true"')
+    && sharedScript.includes('Xóa riêng buổi học này?')
+    && sharedScript.includes('Các buổi khác trong lịch lặp sẽ không bị ảnh hưởng.')
+    && sharedScript.includes("apiCall('deleteSchedule'"),
+  'The schedule editor must delete one recurring occurrence without ending the series.'
 );
 assert(
   assignmentsPage.includes('name="student-schedule-weekday"')
