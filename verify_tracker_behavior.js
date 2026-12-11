@@ -508,23 +508,21 @@ assert.doesNotThrow(
   'Managers must be able to update the class type of an assigned student.'
 );
 context.trackerTeacherCanAccessStudent_ = () => false;
-assert.throws(
+assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(
     { name: 'Manager', role: 'manager' },
     'updateStudentInfo',
     { student: { id: 'HV999', classType: 'Combo' } }
   ),
-  /Chỉ Giám đốc/,
-  'Managers must not update a student outside their assignment.'
+  'Managers must be able to update profiles for students outside their assignment.'
 );
-assert.throws(
+assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(
     { name: 'Manager', role: 'manager' },
     'updateFeeStatus',
     { studentId: 'HV999' }
   ),
-  /Chỉ Giám đốc/,
-  'Managers must not directly change fee status.'
+  'Managers must have the same fee-management permissions as the director.'
 );
 context.trackerTeacherCanAccessStudent_ = originalManagerStudentAccessCheck;
 const originalTeacherAccessCheck = context.trackerTeacherCanAccessStudent_;
@@ -613,11 +611,11 @@ assert.strictEqual(createdAttendanceRow[0], 'HV002', 'Adding a student through t
 const addedManagerStudent = context.handleApiAction({
   action: 'addStudent',
   token: 'manager-token',
-  student: { id: 'HV900', name: 'Học viên của Manager', classType: 'Full', assistants: ['Người khác'] }
+  student: { id: 'HV900', name: 'Học viên của Manager', classType: 'Full', assistants: ['An'] }
 });
 assert.strictEqual(addedManagerStudent.status, 'success', 'Managers must be allowed to add students.');
 assert.strictEqual(addedManagerStudent.studentId, 'HV003');
-assert.strictEqual(createdStudentRow[12], 'Manager', 'A manager-created student must be assigned to that manager.');
+assert.strictEqual(createdStudentRow[12], 'An', 'Managers must retain the director’s ability to choose student assistants.');
 assert.strictEqual(createdStudentRow[13], 'Full');
 const addedDirectorStudent = context.handleApiAction({
   action: 'addStudent',
@@ -816,10 +814,45 @@ assert.throws(
   'Assistant assignment management must remain unavailable to regular teachers.'
 );
 assert.doesNotThrow(
-  () => context.authorizeLegacyApiAction_(managerActor, 'updateAttendance', { studentId: 'HV001' }),
-  'Managers must be able to edit sessions for students assigned to them.'
+  () => context.authorizeLegacyApiAction_(managerActor, 'updateAttendance', { studentId: 'HV999' }),
+  'Managers must be able to edit attendance for students outside their own assignment.'
+);
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'processPayment', { studentId: 'HV999' }),
+  'Managers must be able to process payments for any student.'
+);
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'updateStudentInfo', {
+    student: { id: 'HV999', name: 'Updated student' }
+  }),
+  'Managers must have the same student-profile editing permissions as the director.'
+);
+assert.doesNotThrow(
+  () => context.authorizeLegacyApiAction_(managerActor, 'deleteStudent', { studentId: 'HV999' }),
+  'Managers must have director-level access to administrative API actions.'
 );
 const teacherActor = { role: 'teacher', name: 'An' };
+[
+  'addTeacher',
+  'deleteTeacher',
+  'addLevel',
+  'deleteLevel',
+  'update_level',
+  'moveToInactive',
+  'restoreStudent',
+  'saveMasterData',
+  'initDatabase'
+].forEach(action => {
+  assert.doesNotThrow(
+    () => context.authorizeLegacyApiAction_(managerActor, action, {}),
+    `Managers must have director-level access to ${action}.`
+  );
+  assert.throws(
+    () => context.authorizeLegacyApiAction_(teacherActor, action, {}),
+    /Chỉ Giám đốc hoặc Manager/,
+    `Regular teachers must not have director-level access to ${action}.`
+  );
+});
 assert.doesNotThrow(
   () => context.authorizeLegacyApiAction_(teacherActor, 'updateAttendance', { studentId: 'HV001' }),
   'Assigned teachers must be able to edit attendance.'
@@ -833,10 +866,55 @@ assert.doesNotThrow(
   'Managers must be able to save schedule changes without role-based restrictions.'
 );
 assert.strictEqual(
+  context.scheduleActorCanManageStudent_(managerActor, { assistants: ['Someone else'] }),
+  true,
+  'Managers must be able to manage schedules for students assigned to any teaching assistant.'
+);
+assert.strictEqual(
   context.scheduleActorCanManageStudent_(teacherActor, { assistants: ['Someone else'] }),
   true,
   'Teaching assistants must be able to manage schedules for any student.'
 );
+const originalTeacherDeleteRequireSheet = context.requireSheet_;
+const teacherDeleteSheet = makeSheet([
+  ['Name', 'Password'],
+  ['Bình', 'password-1'],
+  ['An', 'password-2']
+]);
+const teacherDeleteStudentsSheet = makeSheet([
+  Array(13).fill('Header'),
+  ['HV100', 'Active student', '', '', '', '', '', '', '', '', '', '', 'Bình, An']
+]);
+const teacherDeleteInactiveSheet = makeSheet([
+  Array(13).fill('Header'),
+  ['HV101', 'Inactive student', '', '', '', '', '', '', '', '', '', '', 'Bình']
+]);
+const originalTeacherDeleteLookup = context.findRowByTeacherName;
+context.requireSheet_ = name => ({
+  TroGiang: teacherDeleteSheet,
+  ThongTinHocSinh: teacherDeleteStudentsSheet,
+  HocVienNghiHoc: teacherDeleteInactiveSheet
+}[name]);
+context.findRowByTeacherName = (_sheet, name) => name === 'Bình' ? 2 : null;
+assert.strictEqual(context.findRowByTeacherName(teacherDeleteSheet, 'Bình'), 2);
+assert.strictEqual(context.deleteTeacher('Bình').status, 'success');
+assert.deepStrictEqual(
+  teacherDeleteStudentsSheet.rows.slice(1).map(row => row[12]),
+  ['An'],
+  'Deleting a teaching assistant must remove their assignment from active students.'
+);
+assert.strictEqual(
+  teacherDeleteInactiveSheet.rows[1][12],
+  '',
+  'Deleting a teaching assistant must also remove stale inactive-student assignments.'
+);
+assert.deepStrictEqual(
+  teacherDeleteSheet.rows.slice(1).map(row => row[0]),
+  ['An'],
+  'Deleting a teaching assistant must remove only that account.'
+);
+context.findRowByTeacherName = originalTeacherDeleteLookup;
+context.requireSheet_ = originalTeacherDeleteRequireSheet;
 const originalScheduleRequireSheet = context.requireSheet_;
 const originalScheduleTrackerActor = context.trackerActor_;
 const initialScheduleRecord = [{
@@ -1102,9 +1180,16 @@ const managerScheduleSave = context.scheduleSave_('manager-token', {
   studentId: 'HV002',
   lessonDate: '2099-12-31',
   startTime: '17:00',
-  endTime: '18:30'
+  endTime: '18:30',
+  teacher: 'Other TA'
 });
 assert.strictEqual(managerScheduleSave.status, 'success', 'Managers must be able to add schedules for any student.');
+assert(
+  context.scheduleGet_('manager-token').schedule.some(event =>
+    event.studentId === 'HV002' && event.teacher === 'Other TA'
+  ),
+  'Managers must be able to assign schedule changes to any teaching assistant.'
+);
 const originalScheduleDispatchWrite = context.dispatchApiWriteWithLock_;
 context.dispatchApiWriteWithLock_ = payload => ({
   status: 'success',

@@ -68,9 +68,21 @@ assert(
     && teacherAttendancePage.includes('Phân công &amp; lịch học')
     && teacherAttendancePage.includes('id="manager-daily-summary-link"')
     && teacherAttendancePage.includes("showPage('page-daily-summary')")
-    && sharedScript.includes("'page-daily-summary', 'page-manage-teachers'")
     && sharedScript.includes('dailySummaryLink.classList.toggle(\'hidden\', !isManager)'),
   'Managers must have the assignment and daily attendance shortcuts with access to the daily summary.'
+);
+assert(
+  sharedScript.includes("const hasDirectorPermissions = ['director', 'manager'].includes(currentUserRole);")
+    && sharedScript.includes("if (['director', 'manager'].includes(role))")
+    && sharedScript.includes("showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');")
+    && sharedScript.includes("trackerLink.href = isManager")
+    && !sharedScript.includes('managerPages')
+    && fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').includes('id="admin-tracker-link"'),
+  'Managers must use the director dashboard and admin pages while retaining their manager tracker entry.'
+);
+assert(
+  sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),
+  'Manager-created students must follow director assignment behavior instead of being forced onto the manager.'
 );
 assert(
   weeklySchedulePage.includes('id="modal-student-schedule"')

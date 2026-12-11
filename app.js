@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz4oN9oeVlJXdgUuKMPWWyqwKEE14gosb2CXo4E2-_rHWSNsYN2lwfhcmedYDEP9BYc/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby5pQBdsPTKDZFhNSNHXKXB9MO9NjUwFe3eq3f0vzsVPOkIg2B2WY4Z7VJ9CzeQaK5n/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -1636,7 +1636,7 @@
 
       const student = studentsData.find(s => s.id === studentId);
       if (!student) return;
-      if (['teacher', 'manager'].includes(currentUserRole) && !normalizeAssistants(student.assistants).includes(currentUserName)) {
+      if (currentUserRole === 'teacher' && !normalizeAssistants(student.assistants).includes(currentUserName)) {
         showToast('Bạn chỉ có thể gia hạn học viên được phân công cho mình.', 'error');
         return;
       }
@@ -1711,7 +1711,7 @@
       const student = studentsData.find(s => s.id === studentId);
       const confirmButton = document.getElementById('btn-confirm-payment');
       if (!student || !confirmButton) return;
-      if (['teacher', 'manager'].includes(currentUserRole) && !normalizeAssistants(student.assistants).includes(currentUserName)) {
+      if (currentUserRole === 'teacher' && !normalizeAssistants(student.assistants).includes(currentUserName)) {
         showToast('Bạn chỉ có thể gia hạn học viên được phân công cho mình.', 'error');
         return;
       }
@@ -1760,25 +1760,17 @@
 
     function showPage(pageId) {
       if (pageId === 'page-schedule') pageId = 'page-director-list';
-      if (pageId === 'page-director-attendance' && currentUserRole !== 'director') {
+      const hasDirectorPermissions = ['director', 'manager'].includes(currentUserRole);
+      if (pageId === 'page-director-attendance' && !hasDirectorPermissions) {
         showToast('Chức năng điểm danh riêng chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
-      const managerPages = ['page-director-list', 'page-daily-summary', 'page-manage-teachers', 'page-manage-levels', 'page-director-weekly-schedule'];
-      if (currentUserRole !== 'director'
-        && currentUserRole !== 'manager'
+      if (!hasDirectorPermissions
         && !(currentUserRole === 'teacher'
           && ['page-director-list', 'page-director-weekly-schedule'].includes(pageId))
         && pageId !== 'page-teacher-attendance'
         && pageId !== 'page-change-password') {
         showToast('Trang này chỉ dành cho giám đốc.', 'error');
-        pageId = 'page-teacher-attendance';
-      }
-      if (currentUserRole === 'manager'
-        && pageId !== 'page-teacher-attendance'
-        && pageId !== 'page-change-password'
-        && !managerPages.includes(pageId)) {
-        showToast('Trang này không thuộc phạm vi quản lý của Manager.', 'error');
         pageId = 'page-teacher-attendance';
       }
       const route = APP_PAGE_ROUTES[pageId];
@@ -2820,14 +2812,14 @@
       const student = studentsData[studentIdx];
       if (!student) return;
       const today = getFormattedToday();
-      if (currentUserRole !== 'director' && hasAttendanceDate(student.sessions, today)) {
+      if (!['director', 'manager'].includes(currentUserRole) && hasAttendanceDate(student.sessions, today)) {
         showToast(`${student.name} đã được điểm danh hôm nay`, 'error');
         return;
       }
       const currentVal = student.sessions[sessionIdx] || '';
       const newVal = hasAttendanceDate([currentVal], today) ? '' : today;
       await updateMasterSession(studentIdx, sessionIdx, newVal);
-      if (currentUserRole !== 'director') renderTeacherCards();
+      if (!['director', 'manager'].includes(currentUserRole)) renderTeacherCards();
     }
 
     // RENDER TAB MASTER VIEW
@@ -3251,7 +3243,7 @@
         feeStatus: document.getElementById('add_feeStatus').value,
         note: document.getElementById('add_note').value.trim(),
         avatar: document.getElementById('add_avatar').value || DEFAULT_AVATAR,
-        assistants: ['teacher', 'manager'].includes(currentUserRole) ? [currentUserName] : [],
+        assistants: currentUserRole === 'teacher' ? [currentUserName] : [],
         sessions: Array(40).fill(""),
         completedSessions: 0
       };
@@ -4341,7 +4333,7 @@
 
       const searchKey = (document.getElementById('teacher-search-input')?.value || '').toLowerCase().trim();
       const assignedStudents = studentsData.filter(s => {
-        const isMyClass = currentUserRole === 'director' || (s.assistants && s.assistants.includes(currentUserName));
+        const isMyClass = ['director', 'manager'].includes(currentUserRole) || (s.assistants && s.assistants.includes(currentUserName));
         return isMyClass;
       });
       const myStudents = assignedStudents
@@ -4371,7 +4363,7 @@
         const globalIdx = studentsData.findIndex(st => st.id === s.id);
         const warn = getWarningConfig(s.completedSessions, s);
         const priority = getProgressWarningPriority(s.completedSessions || 0, s);
-        const canEditProfile = currentUserRole === 'teacher' || currentUserRole === 'director';
+        const canEditProfile = currentUserRole === 'teacher' || ['director', 'manager'].includes(currentUserRole);
         const warningLabel = priority === 3
           ? '<span class="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">Cần gia hạn</span>'
           : priority === 2
@@ -4649,8 +4641,8 @@
     }
 
     async function markDirectorAttendance(studentIndex) {
-      if (currentUserRole !== 'director') {
-        showToast('Chức năng này chỉ dành cho giám đốc.', 'error');
+      if (!['director', 'manager'].includes(currentUserRole)) {
+        showToast('Chức năng này chỉ dành cho Giám đốc hoặc Manager.', 'error');
         return;
       }
       const student = studentsData[studentIndex];
@@ -4866,13 +4858,26 @@
     async function removeTeacher(teacherName) {
       const confirmOk = await showConfirmModal(`Xóa trợ giảng "${teacherName}"?`);
       if (!confirmOk) return;
-      assistantTeachers = assistantTeachers.filter(t => t !== teacherName);
-      studentsData.forEach(s => { if (Array.isArray(s.assistants)) s.assistants = s.assistants.filter(t => t !== teacherName); });
-      saveAllDataToLocalStorage();
-      updateAllViews();
       try {
-        await apiCall('deleteTeacher', { teacherName });
+        const result = await apiCall('deleteTeacher', { teacherName });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Google Sheet không xác nhận đã xóa trợ giảng.');
+        }
+        assistantTeachers = assistantTeachers.filter(t => t !== teacherName);
+        studentsData.forEach(student => {
+          if (Array.isArray(student.assistants)) {
+            student.assistants = student.assistants.filter(name => name !== teacherName);
+          }
+        });
+        inactiveStudentsData.forEach(student => {
+          if (Array.isArray(student.assistants)) {
+            student.assistants = student.assistants.filter(name => name !== teacherName);
+          }
+        });
+        saveAllDataToLocalStorage();
+        updateAllViews();
         void refreshDataAfterMutation();
+        showToast(`Đã xóa trợ giảng ${teacherName}`);
       } catch (err) {
         showToast(`Không thể xóa trợ giảng: ${err.message}`, 'error');
       }
@@ -5065,18 +5070,18 @@
       if (passwordUsername) passwordUsername.innerText = name;
 
       const badge = document.getElementById('user-role-badge');
-      if (role === 'director') {
-        badge.innerText = 'Admin';
-        badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-amber-200 text-[#8B1515] sm:inline-block hidden";
+      if (['director', 'manager'].includes(role)) {
+        const isManager = role === 'manager';
+        badge.innerText = isManager ? 'Manager' : 'Admin';
+        badge.className = isManager
+          ? "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden"
+          : "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-amber-200 text-[#8B1515] sm:inline-block hidden";
         document.getElementById('admin-nav-buttons')?.classList.remove('hidden');
+        const trackerLink = document.getElementById('admin-tracker-link');
+        if (trackerLink) trackerLink.href = isManager
+          ? 'executive-tracker.html?view=manager'
+          : 'executive-tracker.html?view=director';
         showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');
-      } else if (role === 'manager') {
-        badge.innerText = 'Manager';
-        badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden";
-        document.getElementById('admin-nav-buttons')?.classList.remove('hidden');
-        const teacherClassName = document.getElementById('teacher-class-name');
-        if (teacherClassName) teacherClassName.innerText = name;
-        showPage(fromSession ? document.body.dataset.appPage : 'page-teacher-attendance');
       } else {
         badge.innerText = 'Trợ Giảng';
         badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden";

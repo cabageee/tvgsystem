@@ -484,7 +484,7 @@ function uploadAvatarToDrive_(params) {
     const canUpload = newStudentUpload
       ? canAddStudent_(actor)
       : Boolean(findRowById(requireSheet_(TAB.STUDENTS), studentId))
-        && (actor.role === 'director' || trackerTeacherCanAccessStudent_(actor, studentId));
+        && (trackerActorHasDirectorPermissions_(actor) || trackerTeacherCanAccessStudent_(actor, studentId));
     if (!canUpload) {
       throw new Error('Bạn không có quyền cập nhật ảnh học viên này.');
     }
@@ -1177,20 +1177,13 @@ function authorizeLegacyApiAction_(actor, action, payload) {
   }
 
   if (action === 'updateAttendance') {
-    if (actor.role === 'director' || trackerTeacherCanAccessStudent_(actor, payload.studentId)) return;
+    if (trackerActorHasDirectorPermissions_(actor) || trackerTeacherCanAccessStudent_(actor, payload.studentId)) return;
     throw new Error('Bạn không có quyền cập nhật điểm danh học viên này.');
   }
 
   if (action === 'processPayment') {
-    if (actor.role === 'director' || trackerTeacherCanAccessStudent_(actor, payload.studentId)) return;
+    if (trackerActorHasDirectorPermissions_(actor) || trackerTeacherCanAccessStudent_(actor, payload.studentId)) return;
     throw new Error('Bạn chỉ có thể gia hạn học viên được phân công cho mình.');
-  }
-
-  if (action === 'updateStudentInfo' && actor.role === 'manager') {
-    const student = payload.student || {};
-    const keys = Object.keys(student).filter(key => key !== 'id');
-    if (keys.length === 1 && ['avatar', 'classType'].includes(keys[0])
-      && trackerTeacherCanAccessStudent_(actor, student.id)) return;
   }
 
   if (action === 'updateStudentInfo' && actor.role === 'teacher') {
@@ -1205,14 +1198,13 @@ function authorizeLegacyApiAction_(actor, action, payload) {
     throw new Error('Bạn chỉ được sửa thông tin học viên được phân công.');
   }
 
-  if (actor.role === 'manager'
-    && ['update_assistants', 'addTeacher', 'deleteTeacher', 'addLevel', 'deleteLevel'].includes(action)) {
-    return;
+  if (!trackerActorHasDirectorPermissions_(actor)) {
+    throw new Error('Chỉ Giám đốc hoặc Manager được thực hiện thao tác này.');
   }
+}
 
-  if (actor.role !== 'director') {
-    throw new Error('Chỉ Giám đốc được thực hiện thao tác này.');
-  }
+function trackerActorHasDirectorPermissions_(actor) {
+  return Boolean(actor && ['director', 'manager'].includes(actor.role));
 }
 
 function canAddStudent_(actor) {
@@ -3698,7 +3690,7 @@ function addStudent(student, actor) {
   }
 
   const assistants = splitAssistants(
-    actor && ['teacher', 'manager'].includes(actor.role) ? [actor.name] : student.assistants
+    actor && actor.role === 'teacher' ? [actor.name] : student.assistants
   ).join(', ');
   const feeStatus = normalizeFeeStatus(student.feeStatus);
   const classType = normalizeStudentClassType_(student.classType);
@@ -4236,8 +4228,9 @@ function addTeacher(teacherName, password) {
 }
 
 function deleteTeacher(teacherName) {
+  const name = String(teacherName || '').trim();
   const sheet = requireSheet_(TAB.TEACHERS);
-  const row = findRowByTeacherName(sheet, teacherName);
+  const row = findRowByTeacherName(sheet, name);
 
   if (!row) {
     return {
@@ -4245,6 +4238,17 @@ function deleteTeacher(teacherName) {
       message: 'Không tìm thấy trợ giảng'
     };
   }
+
+  [TAB.STUDENTS, TAB.INACTIVE].forEach(sheetName => {
+    const studentSheet = requireSheet_(sheetName);
+    const students = studentSheet.getDataRange().getValues();
+    students.slice(1).forEach((student, index) => {
+      const assistants = splitAssistants(student[12]);
+      if (!assistants.includes(name)) return;
+      studentSheet.getRange(index + 2, 13)
+        .setValue(assistants.filter(assistant => assistant !== name).join(', '));
+    });
+  });
 
   sheet.deleteRow(row);
 
