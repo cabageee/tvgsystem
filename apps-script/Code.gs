@@ -2568,7 +2568,7 @@ function verifyLogin_(username, password) {
     identity = {
       status: 'success',
       name: name,
-      role: 'teacher',
+      role: trackerManager_() === name ? 'manager' : 'teacher',
       mustChangePassword: false
     };
   }

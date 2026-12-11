@@ -194,6 +194,7 @@ assert.strictEqual(
   'First-run director credentials must not force a password-change redirect.'
 );
 let teacherPassword = '';
+let configuredTrackerManager = '';
 const teacherSheet = {
   getRange(row, column) {
     assert.strictEqual(row, 2);
@@ -204,20 +205,38 @@ const teacherSheet = {
     };
   }
 };
+const managerConfigSheet = {
+  getDataRange() {
+    return {
+      getValues: () => [
+        ['Cấu hình', 'Giá trị'],
+        ['trackerManager', configuredTrackerManager]
+      ]
+    };
+  }
+};
 teacherPassword = context.hashPassword_('123456');
 context.requireSheet_ = name => {
-  assert.strictEqual(name, 'TroGiang');
-  return teacherSheet;
+  if (name === 'TroGiang') return teacherSheet;
+  if (name === 'CauHinh') return managerConfigSheet;
+  throw new Error(`Unexpected sheet: ${name}`);
 };
 context.findRowByTeacherName = (_sheet, name) => name === 'An' ? 2 : null;
 const teacherIdentity = context.verifyLogin_('An', '123456');
 assert.strictEqual(teacherIdentity.status, 'success');
+assert.strictEqual(teacherIdentity.role, 'teacher', 'Regular teacher accounts must keep the teacher role.');
 assert.strictEqual(
   teacherIdentity.mustChangePassword,
   false,
   'Teacher accounts using the default password must not require a password-change redirect.'
 );
 assert.strictEqual(teacherPassword, '123456', 'Existing teacher hashes must migrate to plain text on successful login.');
+configuredTrackerManager = 'An';
+assert.strictEqual(
+  context.verifyLogin_('An', '123456').role,
+  'manager',
+  'The configured manager must receive the manager role at login so manager-only sections are accessible.'
+);
 
 const protectionCalls = [];
 const attendanceProtection = {
