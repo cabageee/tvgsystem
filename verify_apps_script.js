@@ -76,9 +76,11 @@ assert(
     && sharedScript.includes("if (['director', 'manager'].includes(role))")
     && sharedScript.includes("showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');")
     && sharedScript.includes("trackerLink.href = isManager")
+    && sharedScript.includes("const resolvedRole = trackerManagerName === currentUserName ? 'manager' : 'teacher';")
+    && sharedScript.includes("loginAs(resolvedRole, currentUserName, true);")
     && !sharedScript.includes('managerPages')
     && fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').includes('id="admin-tracker-link"'),
-  'Managers must use the director dashboard and admin pages while retaining their manager tracker entry.'
+  'Managers must use the director dashboard and admin pages, including when restoring an older teacher-role session.'
 );
 assert(
   sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),
