@@ -1128,7 +1128,10 @@ const originalSeriesEditStoreWrite = context.scheduleStoreWriteStudent_;
 const originalSeriesEditStudentLookup = context.scheduleStudentById_;
 const originalSeriesEditReadTeachers = context.readTeachers;
 const originalSeriesEditActor = context.trackerActor_;
+const originalSeriesEditUuid = context.Utilities.getUuid;
 const seriesEditId = 'series-edit';
+let seriesEditUuidCounter = 0;
+context.Utilities.getUuid = () => `series-edit-event-${++seriesEditUuidCounter}`;
 let seriesEditStoredEntries = [
   context.scheduleRecordRow_('SERIES', {
     ID: seriesEditId,
@@ -1255,6 +1258,7 @@ assert.throws(
   'Editing a series must reject conflicts before persisting changes.'
 );
 assert.strictEqual(seriesEditWriteCount, 1, 'Conflicting series edits must leave the stored schedule unchanged.');
+context.Utilities.getUuid = originalSeriesEditUuid;
 context.scheduleStoreRead_ = originalSeriesEditStoreRead;
 context.scheduleStoreWriteStudent_ = originalSeriesEditStoreWrite;
 context.scheduleStudentById_ = originalSeriesEditStudentLookup;
@@ -1342,13 +1346,21 @@ const inlineStoredRecords = JSON.parse(inlineStudentSheet.rows[1][14]);
 assert(inlineStoredRecords.some(record => record.fields.ID === 'legacy-event'));
 assert.strictEqual(legacyScheduleSheet.getLastRow(), 2, 'Legacy schedule data must be preserved during migration.');
 context.getSpreadsheet = originalInlineGetSpreadsheet;
-context.requireSheet_ = originalInlineRequireSheet;
-context.updateAttendance(
-  'HV001',
-  1,
-  '2099-12-31\n[GHI CHÚ]\nGhi chú mới',
-  managerActor
-);
+const originalAttendanceRequireSheet = context.requireSheet_;
+const emptyAttendanceScheduleSheet = makeSheet([Array(28).fill('')]);
+context.requireSheet_ = name => name === 'Schedule'
+  ? emptyAttendanceScheduleSheet
+  : originalAttendanceRequireSheet(name);
+try {
+  context.updateAttendance(
+    'HV001',
+    1,
+    '2099-12-31\n[GHI CHÚ]\nGhi chú mới',
+    managerActor
+  );
+} finally {
+  context.requireSheet_ = originalAttendanceRequireSheet;
+}
 assert.strictEqual(
   savedAttendanceValue,
   '2026-05-01\n[GHI CHÚ]\nGhi chú mới',

@@ -1,0 +1,348 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+const backend = fs.readFileSync(path.join(__dirname, 'tracker-backend.gs.txt'), 'utf8');
+const scheduleHeadersMatch = backend.match(/const SCHEDULE_HEADERS_ = \[([\s\S]*?)\n\];/);
+assert(scheduleHeadersMatch, 'Schedule column definitions are missing.');
+const scheduleHeaders = new Function(`return [${scheduleHeadersMatch[1]}];`)();
+
+function getBackendFunction(name) {
+  const start = backend.indexOf(`function ${name}(`);
+  assert.notStrictEqual(start, -1, `${name} backend function is missing.`);
+  const end = backend.indexOf('\n}', start);
+  assert.notStrictEqual(end, -1, `${name} backend function end is missing.`);
+  return backend.slice(start, end + 2);
+}
+
+function compileBackendFunction(name, dependencies) {
+  const names = Object.keys(dependencies);
+  const values = names.map(dependency => dependencies[dependency]);
+  return new Function(...names, `${getBackendFunction(name)}\nreturn ${name};`)(...values);
+}
+
+function createScheduleRecord(type, fields) {
+  const row = new Array(scheduleHeaders.length).fill('');
+  row[0] = type;
+  Object.keys(fields).forEach(header => {
+    row[scheduleHeaders.indexOf(header)] = fields[header];
+  });
+  return row;
+}
+
+function verifyEditingOneScheduledLesson() {
+  const actor = { name: 'Manager', role: 'manager' };
+  const originalEvent = {
+    id: 'event-to-edit',
+    studentId: 'student-1',
+    taId: 'Old assistant',
+    scheduleType: 'FIXED',
+    lessonDate: '2099-12-30',
+    startTime: '09:00',
+    endTime: '10:00',
+    status: 'SCHEDULED',
+    notes: 'old note'
+  };
+  let updatedRecord;
+  let conflictExclusion;
+  const scheduleSave = compileBackendFunction('scheduleSave_', {
+    trackerActor_: () => actor,
+    scheduleStudentFromInput_: () => ({ id: 'student-1', name: 'Student' }),
+    scheduleActorCanManageStudent_: () => true,
+    scheduleEventRows_: () => [originalEvent],
+    readTeachers: () => [{ name: 'Old assistant' }, { name: 'New assistant' }],
+    requireSheet_: () => ({}),
+    TAB: { TEACHERS: 'Teachers' },
+    scheduleMinutes_: time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)),
+    scheduleTimeRange_: () => null,
+    trackerValidDate_: value => /^\d{4}-\d{2}-\d{2}$/.test(value),
+    scheduleCheckConflict_: (_token, _schedule, excludedId) => {
+      conflictExclusion = excludedId;
+      return { status: 'success' };
+    },
+    scheduleConflictMessage_: () => 'Schedule conflict',
+    scheduleUpdateRecordForStudent_: (studentId, eventId, updates, appendedRecords) => {
+      updatedRecord = { studentId, eventId, updates, appendedRecords };
+    },
+    scheduleAuditFields_: () => ({}),
+    scheduleNotifyFields_: () => ({}),
+    scheduleRecordRow_: type => [type]
+  });
+
+  const result = scheduleSave('manager-token', {
+    studentId: 'student-1',
+    scheduleType: 'FLEXIBLE',
+    lessonDate: '2099-12-31',
+    startTime: '10:00',
+    endTime: '11:30',
+    teacher: 'New assistant',
+    notes: 'updated note'
+  }, originalEvent);
+
+  assert.strictEqual(result.status, 'success');
+  assert.strictEqual(conflictExclusion, originalEvent.id, 'Editing must exclude the existing event from conflict checks.');
+  assert.strictEqual(updatedRecord.studentId, 'student-1');
+  assert.strictEqual(updatedRecord.eventId, originalEvent.id);
+  assert.strictEqual(updatedRecord.updates['Lesson Date'], '2099-12-31');
+  assert.strictEqual(updatedRecord.updates['Start Time'], '10:00');
+  assert.strictEqual(updatedRecord.updates['End Time'], '11:30');
+  assert.strictEqual(updatedRecord.updates['TA ID'], 'New assistant');
+  assert.strictEqual(updatedRecord.updates.Notes, 'updated note');
+  assert.strictEqual(updatedRecord.updates['Schedule Type'], 'FIXED', 'Changing one occurrence must retain its series type.');
+}
+
+function verifyEndingRecurringSchedule() {
+  const seriesId = 'series-to-end';
+  const rows = [
+    scheduleHeaders,
+    createScheduleRecord('SERIES', {
+      ID: seriesId,
+      'Student ID': 'student-1',
+      'Series ID': seriesId,
+      Status: 'ACTIVE'
+    }),
+    createScheduleRecord('EVENT', {
+      ID: 'past-event',
+      'Student ID': 'student-1',
+      'Series ID': seriesId,
+      'Lesson Date': '2026-12-10',
+      Status: 'SCHEDULED'
+    }),
+    createScheduleRecord('EVENT', {
+      ID: 'future-event',
+      'Student ID': 'student-1',
+      'Series ID': seriesId,
+      'Lesson Date': '2026-12-12',
+      Status: 'SCHEDULED'
+    }),
+    createScheduleRecord('EVENT', {
+      ID: 'attended-future-event',
+      'Student ID': 'student-1',
+      'Series ID': seriesId,
+      'Lesson Date': '2026-12-13',
+      Status: 'PRESENT'
+    })
+  ];
+  const sheet = {
+    getLastRow: () => rows.length,
+    getRange(row, column, numRows, numColumns) {
+      return {
+        getValues: () => rows.slice(row - 1, row - 1 + numRows)
+          .map(values => values.slice(column - 1, column - 1 + numColumns)),
+        setValue: value => {
+          rows[row - 1][column - 1] = value;
+        }
+      };
+    }
+  };
+  const auditActions = [];
+  const updateSeries = compileBackendFunction('scheduleUpdateSeries_', {
+    trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
+    scheduleEditSeries_: () => { throw new Error('EDIT should not run for END.'); },
+    requireSheet_: () => sheet,
+    TAB: { SCHEDULE: 'Schedule' },
+    SCHEDULE_HEADERS_: scheduleHeaders,
+    scheduleColumnIndex_: name => scheduleHeaders.indexOf(name) + 1,
+    formatDate: () => '2026-12-11',
+    scheduleFormatDateValue_: value => String(value || ''),
+    scheduleAudit_: (_seriesId, action) => auditActions.push(action)
+  });
+
+  const result = updateSeries('manager-token', seriesId, 'END', {});
+
+  assert.strictEqual(result.status, 'success');
+  assert.strictEqual(rows[1][scheduleHeaders.indexOf('Status')], 'ENDED');
+  assert.strictEqual(rows[1][scheduleHeaders.indexOf('Effective Until')], '2026-12-11');
+  assert.strictEqual(rows[2][scheduleHeaders.indexOf('Status')], 'SCHEDULED', 'Past sessions must remain unchanged.');
+  assert.strictEqual(rows[3][scheduleHeaders.indexOf('Status')], 'CANCELLED', 'Future scheduled sessions must be stopped.');
+  assert.strictEqual(rows[4][scheduleHeaders.indexOf('Status')], 'PRESENT', 'Attendance already recorded must be preserved.');
+  assert.deepStrictEqual(auditActions, ['SERIES_END']);
+}
+
+function verifyDeletingOneScheduledLesson() {
+  const writtenValues = new Map();
+  const auditActions = [];
+  const notifications = [];
+  const event = {
+    id: 'event-to-delete',
+    studentId: 'student-1',
+    lessonDate: '2099-12-30',
+    status: 'SCHEDULED',
+    rowNumber: 2
+  };
+  const sheet = {
+    getRange(row, column) {
+      return {
+        setValue: value => writtenValues.set(`${row}:${column}`, value)
+      };
+    }
+  };
+  const deleteSchedule = compileBackendFunction('scheduleDelete_', {
+    trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
+    scheduleEventRows_: () => [event],
+    requireSheet_: () => sheet,
+    TAB: { SCHEDULE: 'Schedule' },
+    scheduleColumnIndex_: name => scheduleHeaders.indexOf(name) + 1,
+    scheduleAudit_: (_eventId, action) => auditActions.push(action),
+    scheduleNotify_: (...args) => notifications.push(args)
+  });
+
+  const result = deleteSchedule('manager-token', { id: event.id, student: 'Student' });
+
+  assert.strictEqual(result.status, 'success');
+  assert.strictEqual(writtenValues.get(`2:${scheduleHeaders.indexOf('Status') + 1}`), 'CANCELLED');
+  assert(writtenValues.has(`2:${scheduleHeaders.indexOf('Updated At') + 1}`));
+  assert.deepStrictEqual(auditActions, ['CANCEL']);
+  assert.strictEqual(notifications.length, 1);
+  assert.match(notifications[0][3], /đã được hủy/);
+}
+
+function verifyCreatingMakeupLesson() {
+  const appendedRecords = [];
+  const auditActions = [];
+  const notifications = [];
+  const originalEvent = { id: 'original-event' };
+  const createMakeup = compileBackendFunction('scheduleCreateMakeup_', {
+    trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
+    scheduleStudentById_: () => ({ id: 'student-1', name: 'Student' }),
+    scheduleActorCanManageStudent_: () => true,
+    scheduleEventRows_: () => [originalEvent],
+    readTeachers: () => [{ name: 'Assistant' }],
+    requireSheet_: () => ({}),
+    TAB: { TEACHERS: 'Teachers' },
+    scheduleCheckConflict_: () => ({ status: 'success' }),
+    Utilities: { getUuid: () => 'makeup-event' },
+    scheduleAppendRecord_: (type, fields) => appendedRecords.push({ type, fields }),
+    scheduleAudit_: (_eventId, action) => auditActions.push(action),
+    scheduleNotify_: (...args) => notifications.push(args)
+  });
+
+  const result = createMakeup('manager-token', {
+    studentId: 'student-1',
+    originalEventId: originalEvent.id,
+    lessonDate: '2099-12-31',
+    startTime: '10:00',
+    endTime: '11:00',
+    teacher: 'Assistant',
+    reason: 'Rescheduled'
+  });
+
+  assert.strictEqual(result.status, 'success');
+  assert.strictEqual(result.eventId, 'makeup-event');
+  assert.strictEqual(appendedRecords[0].type, 'EVENT');
+  assert.strictEqual(appendedRecords[0].fields['Schedule Type'], 'MAKEUP');
+  assert.strictEqual(appendedRecords[0].fields.Status, 'MAKEUP');
+  assert.strictEqual(appendedRecords[0].fields['Original Event ID'], originalEvent.id);
+  assert.strictEqual(appendedRecords[0].fields.Notes, 'Rescheduled');
+  assert.deepStrictEqual(auditActions, ['CREATE_MAKEUP']);
+  assert.strictEqual(notifications.length, 1);
+}
+
+function verifySkippingRecurringOccurrence() {
+  const writtenValues = new Map();
+  const appendedRecords = [];
+  const auditActions = [];
+  const event = {
+    id: 'event-to-skip',
+    seriesId: 'series-1',
+    lessonDate: '2099-12-30',
+    status: 'SCHEDULED',
+    rowNumber: 2
+  };
+  const sheet = {
+    getRange(row, column) {
+      return {
+        setValue: value => writtenValues.set(`${row}:${column}`, value)
+      };
+    }
+  };
+  const skipOccurrence = compileBackendFunction('scheduleSkipOccurrence_', {
+    trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
+    scheduleEventRows_: () => [event],
+    requireSheet_: () => sheet,
+    TAB: { SCHEDULE: 'Schedule' },
+    scheduleColumnIndex_: name => scheduleHeaders.indexOf(name) + 1,
+    Utilities: { getUuid: () => 'skip-exception' },
+    scheduleAppendRecord_: (type, fields) => appendedRecords.push({ type, fields }),
+    scheduleAudit_: (_eventId, action) => auditActions.push(action)
+  });
+
+  const result = skipOccurrence('manager-token', event.id, 'Holiday');
+
+  assert.strictEqual(result.status, 'success');
+  assert.strictEqual(writtenValues.get(`2:${scheduleHeaders.indexOf('Status') + 1}`), 'SKIPPED');
+  assert(writtenValues.has(`2:${scheduleHeaders.indexOf('Updated At') + 1}`));
+  assert.strictEqual(appendedRecords[0].type, 'EXCEPTION');
+  assert.strictEqual(appendedRecords[0].fields.Action, 'SKIP');
+  assert.strictEqual(appendedRecords[0].fields.Reason, 'Holiday');
+  assert.deepStrictEqual(auditActions, ['SKIP']);
+}
+
+const fetchScheduleDataMatch = app.match(
+  /    async function fetchScheduleData\(forceRefresh = false\) \{[\s\S]*?\n    \}/
+);
+assert(fetchScheduleDataMatch, 'Schedule data refresh function is missing.');
+
+function createScheduleHarness(apiCall) {
+  const createHarness = new Function('apiCall', `
+    let scheduleCache = null;
+    let scheduleCachePromise = null;
+    let scheduleCacheRequestId = 0;
+    ${fetchScheduleDataMatch[0]}
+    return {
+      fetchScheduleData,
+      getScheduleCache: () => scheduleCache
+    };
+  `);
+  return createHarness(apiCall);
+}
+
+function createDeferred() {
+  let resolve;
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function verifyForcedRefreshAndRequestOrdering() {
+  const requests = [];
+  const harness = createScheduleHarness(() => {
+    const request = createDeferred();
+    requests.push(request);
+    return request.promise;
+  });
+
+  const oldRequest = harness.fetchScheduleData();
+  const forcedRequest = harness.fetchScheduleData(true);
+  assert.strictEqual(requests.length, 2, 'A forced refresh must start a fresh API request.');
+
+  const joinedRefresh = harness.fetchScheduleData();
+  assert.strictEqual(requests.length, 2, 'Concurrent non-forced reads should join the latest request.');
+
+  requests[1].resolve({ status: 'success', version: 'latest' });
+  await Promise.all([forcedRequest, joinedRefresh]);
+  requests[0].resolve({ status: 'success', version: 'stale' });
+  await oldRequest;
+
+  assert.strictEqual(
+    harness.getScheduleCache().version,
+    'latest',
+    'An older request must not overwrite data returned by a forced refresh.'
+  );
+  await harness.fetchScheduleData();
+  assert.strictEqual(requests.length, 2, 'A populated cache should satisfy a normal read.');
+  console.log('Schedule refresh behavior OK.');
+}
+
+verifyEditingOneScheduledLesson();
+verifyEndingRecurringSchedule();
+verifyDeletingOneScheduledLesson();
+verifyCreatingMakeupLesson();
+verifySkippingRecurringOccurrence();
+console.log('Schedule edit, end-series, delete, makeup, and skip behavior OK.');
+verifyForcedRefreshAndRequestOrdering().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

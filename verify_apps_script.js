@@ -62,6 +62,16 @@ assert(
   'The weekly schedule page must render a responsive, readable grid with accessible student details.'
 );
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
+const teacherAttendancePage = fs.readFileSync(path.join(outputDirectory, 'TeacherAttendance.html'), 'utf8');
+assert(
+  teacherAttendancePage.includes('id="teacher-manager-assignment-link"')
+    && teacherAttendancePage.includes('Phân công &amp; lịch học')
+    && teacherAttendancePage.includes('id="manager-daily-summary-link"')
+    && teacherAttendancePage.includes("showPage('page-daily-summary')")
+    && sharedScript.includes("'page-daily-summary', 'page-manage-teachers'")
+    && sharedScript.includes('dailySummaryLink.classList.toggle(\'hidden\', !isManager)'),
+  'Managers must have the assignment and daily attendance shortcuts with access to the daily summary.'
+);
 assert(
   weeklySchedulePage.includes('id="modal-student-schedule"')
     && sharedScript.includes('data-edit-student-schedule')
