@@ -577,17 +577,21 @@ let createdStudentRow;
 let createdAttendanceRow;
 const apiStudentHeader = Array.from({ length: 13 }, (_value, index) => index ? `Column ${index + 1}` : 'ID');
 const apiStudentRow = ['HV001', 'Existing student', '', '', 'L1', '', '', '', '', '', '', '', 'An'];
+const apiStudentRows = [apiStudentHeader, apiStudentRow];
 const apiAddStudentSheet = {
   getLastColumn: () => 13,
   getMaxColumns: () => 26,
-  getLastRow: () => 2,
-  getDataRange: () => ({ getValues: () => [apiStudentHeader, apiStudentRow] }),
+  getLastRow: () => apiStudentRows.length,
+  getDataRange: () => ({ getValues: () => apiStudentRows.map(row => row.slice()) }),
   getRange: (row, column, numRows, numColumns) => ({
-    getValues: () => [apiStudentHeader, apiStudentRow].slice(row - 1, row - 1 + (numRows || 1))
+    getValues: () => apiStudentRows.slice(row - 1, row - 1 + (numRows || 1))
       .map(values => values.slice(column - 1, column - 1 + (numColumns || 1))),
     setValue(value) { apiStudentHeader[column - 1] = value; }
   }),
-  appendRow(row) { createdStudentRow = row; }
+  appendRow(row) {
+    createdStudentRow = row;
+    apiStudentRows.push(row.slice());
+  }
 };
 const apiInactiveHeader = Array.from({ length: 14 }, (_value, index) => index ? `Column ${index + 1}` : 'ID');
 const apiAddInactiveSheet = {
@@ -760,6 +764,21 @@ const migrationSpreadsheet = {
   getSheetByName: name => migrationSheetMap[name] || null,
   getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'
 };
+const staleSequenceActiveSheet = makeMigrationSheet('StaleSequenceActive', [
+  ['ID', 'Name'],
+  ['HV001', 'A'],
+  ['HV410', 'B']
+]);
+const staleSequenceInactiveSheet = makeMigrationSheet('StaleSequenceInactive', [
+  ['ID', 'Name']
+]);
+scriptProperties.set('TVG_STUDENT_ID_LAST_NUMBER_V1', '410');
+assert.strictEqual(
+  context.generateNextStudentId(staleSequenceActiveSheet, staleSequenceInactiveSheet),
+  'HV002',
+  'The next ID must use the smallest available number, not a stale saved sequence.'
+);
+scriptProperties.delete('TVG_STUDENT_ID_LAST_NUMBER_V1');
 const migrationSheets = {
   ThongTinHocSinh: makeMigrationSheet('ThongTinHocSinh', [
     ['ID', 'Name'],
@@ -1582,6 +1601,46 @@ assert.strictEqual(restoredRow[13], 'Full', 'Restoring a student must preserve t
 assert.strictEqual(restoreSuccessSheets.DiemDanh.rows.length, 2, 'Restoring a student must reuse the preserved attendance row.');
 assert.strictEqual(restoreSuccessSheets.DiemDanh.rows[1][3], '07/01/2026', 'Restoring a student must preserve attendance data.');
 assert.strictEqual(restoreSuccessSheets.HocVienNghiHoc.rows.some(row => row[0] === 'HV004'), false);
+
+const reactivateSheets = {
+  ThongTinHocSinh: makeSheet([
+    ['ID', 'Name'],
+    ['HV001', 'A'],
+    ['HV003', 'C']
+  ]),
+  DiemDanh: makeSheet([
+    ['ID', 'Name'],
+    ['HV001', 'A'],
+    ['HV002', 'B', '2026-01-02', '08/01/2026', ...Array(39).fill('')],
+    ['HV003', 'C']
+  ]),
+  HocVienNghiHoc: makeSheet([
+    ['ID', 'Name', 'DOB', 'Gender', 'Level', 'Registration', 'Parent', 'Phone', 'Fee', 'Address', 'Note', 'Avatar', 'Assistants', 'Inactive reason', 'Loại lớp'],
+    ['HV002', 'B', '2002-02-02', 'Nữ', 'L2', '2026-01-02', 'PH B', '0902', 'Đã đóng', 'Dia chi B', 'Ghi chu B', 'Avatar B', 'An', 'Nghỉ', 'Thường']
+  ])
+};
+context.requireSheet_ = name => reactivateSheets[name];
+assert.strictEqual(context.restoreStudent({ id: 'HV002' }).status, 'success');
+assert.strictEqual(
+  reactivateSheets.ThongTinHocSinh.rows.filter(row => row[0] === 'HV002').length,
+  1,
+  'A restored inactive student must reclaim its original ID.'
+);
+assert.strictEqual(
+  reactivateSheets.HocVienNghiHoc.rows.some(row => row[0] === 'HV002'),
+  false,
+  'A restored student must leave the inactive sheet.'
+);
+assert.strictEqual(
+  reactivateSheets.DiemDanh.rows.filter(row => row[0] === 'HV002').length,
+  1,
+  'Restoring must preserve the existing attendance record.'
+);
+assert.strictEqual(
+  context.generateNextStudentId(reactivateSheets.ThongTinHocSinh, reactivateSheets.HocVienNghiHoc),
+  'HV004',
+  'A new student must receive HV004 after HV001, HV002, and HV003 are already used.'
+);
 
 context.readStudents = () => [
   { id: 'HV001', assistants: ['An'] },

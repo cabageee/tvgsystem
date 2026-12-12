@@ -4104,8 +4104,8 @@ function restoreStudent(student) {
     if (!existsInAttendance) {
       attendanceSheet.appendRow([
         studentId,
-        student.name || '',
-        student.regDate || '',
+        restoredStudent.name,
+        restoredStudent.regDate,
         ...Array(40).fill('')
       ]);
       attendanceAdded = true;
@@ -4268,17 +4268,19 @@ function parseStudentIdNumber_(value) {
 }
 
 function generateNextStudentId(studentSheet, inactiveSheet) {
-  const properties = PropertiesService.getScriptProperties();
-  const savedSequence = Number(properties.getProperty(STUDENT_ID_SEQUENCE_PROPERTY_) || 0);
   const sheets = [studentSheet, inactiveSheet].filter(Boolean);
-  const greatestExistingNumber = sheets.reduce((greatest, sheet) => {
+  const usedNumbers = new Set();
+
+  sheets.forEach(sheet => {
     const values = sheet.getDataRange().getValues();
-    return values.slice(1).reduce((max, row) => Math.max(max, parseStudentIdNumber_(row[0])), greatest);
-  }, 0);
-  const nextValue = Math.max(
-    Number.isSafeInteger(savedSequence) ? savedSequence : 0,
-    greatestExistingNumber
-  ) + 1;
+    values.slice(1).forEach(row => {
+      const number = parseStudentIdNumber_(row[0]);
+      if (number > 0) usedNumbers.add(number);
+    });
+  });
+
+  let nextValue = 1;
+  while (usedNumbers.has(nextValue)) nextValue++;
   return 'HV' + String(nextValue).padStart(3, '0');
 }
 

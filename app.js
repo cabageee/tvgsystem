@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzaVlcMjS7f8UGLQLy0ubu_siChyUmeblOe74xwkuWq5YsXt5JMEP3Kvy0Rvly3kw/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypDfh9qoNIVjpRGTKz2f2hvZ-JVRkIOEKb9j_tv3CY-VXL-o1UlKAKCN_2I0do4Thf/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
