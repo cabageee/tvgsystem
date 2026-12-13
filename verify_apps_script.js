@@ -129,7 +129,8 @@ assert(
   'Teacher student cards must provide direct avatar options and profile editing.'
 );
 assert(
-  sharedScript.includes('async function openStudentSchedule(studentId)')
+  sharedScript.includes('function openStudentSchedule(studentId)')
+    && sharedScript.includes('void loadScheduleDirectory()')
     && sharedScript.includes('async function saveStudentSchedule(event)')
     && fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8').includes('modal-student-schedule'),
   'Student schedules must be manageable from the assignments page using the existing app session.'

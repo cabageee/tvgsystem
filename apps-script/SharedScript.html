@@ -425,6 +425,8 @@
     let scheduleCache = null;
     let scheduleCachePromise = null;
     let scheduleCacheRequestId = 0;
+    const SCHEDULE_CACHE_STORAGE_KEY = 'TV_GLOBAL_SCHEDULE_CACHE';
+    const SCHEDULE_CACHE_TTL_MS = 60 * 1000;
     let activeScheduleStudent = null;
     let activeScheduleEvent = null;
     let activeScheduleSeries = null;
@@ -1796,6 +1798,10 @@
         if (isTeacherScheduleView) {
           void loadScheduleDirectory().catch(error => {
             showToast(`Không tải được lịch học: ${error.message}`, 'error');
+          });
+        } else {
+          void fetchScheduleData().catch(error => {
+            console.warn('Không thể tải trước dữ liệu lịch học:', error);
           });
         }
       }
@@ -3361,7 +3367,40 @@
       return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][date.getDay()];
     }
 
+    function hydrateScheduleCache() {
+      if (scheduleCache) return scheduleCache;
+      const serialized = sessionStorage.getItem(SCHEDULE_CACHE_STORAGE_KEY);
+      if (!serialized) return null;
+
+      try {
+        const cached = JSON.parse(serialized);
+        const isFresh = Number.isFinite(cached?.savedAt)
+          && Date.now() - cached.savedAt < SCHEDULE_CACHE_TTL_MS;
+        if (isFresh && cached.data?.status === 'success') {
+          scheduleCache = cached.data;
+          return scheduleCache;
+        }
+        sessionStorage.removeItem(SCHEDULE_CACHE_STORAGE_KEY);
+      } catch (error) {
+        sessionStorage.removeItem(SCHEDULE_CACHE_STORAGE_KEY);
+        console.warn('Không thể đọc bộ nhớ đệm lịch học:', error);
+      }
+      return null;
+    }
+
+    function persistScheduleCache(data) {
+      try {
+        sessionStorage.setItem(SCHEDULE_CACHE_STORAGE_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          data
+        }));
+      } catch (error) {
+        console.warn('Không thể lưu bộ nhớ đệm lịch học:', error);
+      }
+    }
+
     async function fetchScheduleData(forceRefresh = false) {
+      hydrateScheduleCache();
       if (scheduleCache && !forceRefresh) return scheduleCache;
       if (scheduleCachePromise && !forceRefresh) return scheduleCachePromise;
 
@@ -3371,7 +3410,10 @@
         if (result?.status !== 'success') {
           throw new Error(result?.message || 'Không thể tải dữ liệu lịch học.');
         }
-        if (requestId === scheduleCacheRequestId) scheduleCache = result;
+        if (requestId === scheduleCacheRequestId) {
+          scheduleCache = result;
+          persistScheduleCache(result);
+        }
         return result;
       })();
       scheduleCachePromise = pending;
@@ -3406,10 +3448,12 @@
       const loading = document.getElementById('weekly-schedule-loading');
       const errorElement = document.getElementById('weekly-schedule-error');
       if (!loading || !errorElement) return;
-      loading.classList.remove('hidden');
+      const hasCachedSchedule = Boolean(hydrateScheduleCache());
+      loading.classList.toggle('hidden', hasCachedSchedule);
       errorElement.classList.add('hidden');
+      if (hasCachedSchedule) renderDirectorWeeklySchedule();
       try {
-        await fetchScheduleData(forceRefresh);
+        await fetchScheduleData(forceRefresh || hasCachedSchedule);
         renderDirectorWeeklySchedule();
       } catch (error) {
         errorElement.textContent = `Không tải được lịch học: ${error.message}`;
@@ -3671,6 +3715,7 @@
           const student = item.students?.find(entry => String(entry.eventId) === eventId);
           if (student) student.status = status;
         });
+        if (scheduleCache) persistScheduleCache(scheduleCache);
         renderDirectorWeeklySchedule();
         if (activeWeeklyScheduleClassKey) {
           const item = getScheduleClassesForCalendar().find(group =>
@@ -3704,15 +3749,8 @@
       document.getElementById('schedule-student-empty')?.classList.toggle('hidden', students.length > 0);
     }
 
-    async function openStudentSchedule(studentId) {
-      if (!scheduleCache) {
-        try {
-          await loadScheduleDirectory();
-        } catch (error) {
-          showToast(`Không tải được lịch học: ${error.message}`, 'error');
-          return;
-        }
-      }
+    function openStudentSchedule(studentId) {
+      hydrateScheduleCache();
       const student = studentsData.find(item => String(item.id) === String(studentId))
         || scheduleCache?.students?.find(item => String(item.id) === String(studentId));
       if (!student) {
@@ -3724,7 +3762,27 @@
       document.getElementById('student-schedule-subtitle').textContent =
         `${student.id} · ${(student.assistants || []).join(', ') || 'Chưa phân công trợ giảng'}`;
       document.getElementById('modal-student-schedule').classList.remove('hidden');
-      renderStudentScheduleList();
+      if (scheduleCache) {
+        renderStudentScheduleList();
+        return;
+      }
+
+      const list = document.getElementById('student-schedule-list');
+      list.innerHTML = '<div class="schedule-loading-state" role="status"><span class="schedule-loading-spinner" aria-hidden="true"></span><span>Đang tải lịch học…</span></div>';
+      document.getElementById('student-schedule-empty')?.classList.add('hidden');
+      void loadScheduleDirectory().then(() => {
+        const modal = document.getElementById('modal-student-schedule');
+        if (!modal?.classList.contains('hidden')
+          && String(activeScheduleStudent?.id) === String(studentId)) {
+          renderStudentScheduleList();
+        }
+      }).catch(error => {
+        const modal = document.getElementById('modal-student-schedule');
+        if (modal?.classList.contains('hidden')
+          || String(activeScheduleStudent?.id) !== String(studentId)) return;
+        list.innerHTML = '<p class="schedule-load-error" role="alert">Không tải được lịch học. Vui lòng thử lại.</p>';
+        showToast(`Không tải được lịch học: ${error.message}`, 'error');
+      });
     }
 
     function renderStudentScheduleList() {

@@ -1,5 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-@import url('assets/fontawesome/css/all.min.css');
+@import url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css');
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
     
     /* Scrollbar tùy chỉnh */
@@ -3216,15 +3216,17 @@
 
     /* Student schedule modal: consistent, touch-friendly layout */
     .student-schedule-dialog {
-      max-height: min(92vh, 780px);
+      width: min(94vw, 600px);
+      max-height: min(82vh, 660px);
     }
     .student-schedule-body {
       min-height: 0;
       overscroll-behavior: contain;
       scrollbar-gutter: stable;
+      padding: 10px 14px !important;
     }
     .student-schedule-list-toolbar {
-      min-height: 44px;
+      min-height: 38px;
     }
     .student-schedule-card {
       border-color: #e1e5ea !important;
@@ -3259,6 +3261,21 @@
       border-radius: 14px !important;
       background: #fafbfc !important;
       box-shadow: 0 5px 16px rgba(37, 49, 66, .055);
+      padding: 10px 12px !important;
+    }
+    .student-schedule-form > :not([hidden]) ~ :not([hidden]) {
+      margin-top: 6px;
+    }
+    #student-schedule-weekly-fields { gap: 6px; }
+    #student-schedule-weekdays {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 6px;
+    }
+    #student-schedule-weekdays label {
+      justify-content: center;
+      min-height: 36px;
+      padding: 6px 4px;
+      white-space: nowrap;
     }
     .student-schedule-form label,
     .student-schedule-form legend {
@@ -3266,7 +3283,7 @@
     }
     .student-schedule-form input,
     .student-schedule-form select {
-      min-height: 44px;
+      min-height: 38px;
       border-color: #d4dae3 !important;
       background: #fff !important;
     }
@@ -3274,8 +3291,8 @@
       position: sticky;
       bottom: -12px;
       z-index: 2;
-      margin: 12px -12px -12px;
-      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      margin: 8px -12px -12px;
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
       border-top: 1px solid #e5e7eb;
       background: rgba(250, 251, 252, .96);
       backdrop-filter: blur(8px);
@@ -3286,12 +3303,56 @@
     }
     #modal-student-schedule header,
     #student-schedule-modal header {
-      min-height: 58px;
+      min-height: 52px;
     }
-    #modal-student-schedule header button,
-    #student-schedule-modal header button {
-      min-width: 44px;
-      min-height: 44px;
+    #app-container #modal-student-schedule > .student-schedule-dialog > header {
+      padding: 10px 14px;
+      border: 0;
+      background: #8b1515;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    #app-container #modal-student-schedule > .student-schedule-dialog > header > div {
+      width: auto;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      flex: 1 1 auto;
+    }
+    #modal-student-schedule header .student-schedule-close {
+      display: inline-flex;
+      width: 38px !important;
+      height: 38px !important;
+      min-width: 38px !important;
+      min-height: 38px !important;
+      flex: 0 0 38px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 !important;
+      border: 1px solid rgba(255, 255, 255, .24);
+      border-radius: 10px !important;
+      background: rgba(255, 255, 255, .1);
+      color: #fff;
+      line-height: 1;
+      box-shadow: none;
+    }
+    #modal-student-schedule header .student-schedule-close:hover {
+      border-color: rgba(255, 255, 255, .42);
+      background: rgba(255, 255, 255, .18);
+    }
+    .student-schedule-close-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .student-schedule-close-icon svg {
+      display: block;
+      width: 15px;
+      height: 15px;
+    }
+    #student-schedule-empty {
+      padding: 14px;
     }
     .teacher-attendance-actions {
       flex-wrap: wrap;
@@ -3359,14 +3420,15 @@
       .student-schedule-dialog {
         width: 100% !important;
         max-width: none !important;
-        max-height: 96dvh;
-        height: 96dvh;
+        max-height: 88dvh;
+        height: auto;
         border-width: 0;
         border-radius: 18px 18px 0 0 !important;
       }
       .student-schedule-body {
         flex: 1;
-        padding: 12px !important;
+        max-height: calc(88dvh - 54px);
+        padding: 10px 12px !important;
       }
       .student-schedule-list-toolbar {
         align-items: stretch;
@@ -3388,12 +3450,102 @@
         grid-column: 1 / -1;
       }
       .student-schedule-form-actions {
-        bottom: -12px;
+        bottom: -10px;
       }
       .student-schedule-form-actions button {
         flex: 1 1 50%;
       }
       #student-schedule-weekdays {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    #director-assignment-admin-actions,
+    #director-assignment-admin-filters,
+    #director-assignment-admin-table,
+    #schedule-student-browser {
+      border-color: #e1e5eb;
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(37, 49, 66, .05);
+    }
+
+    .assignment-quick-actions button {
+      min-height: 40px;
+      border: 1px solid #dfe4ea;
+      border-radius: 10px;
+      box-shadow: none;
+      font-weight: 700;
+      transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+    }
+
+    .assignment-quick-actions button:first-child {
+      border-color: #861b28;
+      background: #861b28 !important;
+      color: #fff !important;
+    }
+
+    .assignment-quick-actions button:nth-child(2) {
+      border-color: #ead0d3;
+      background: #fdf4f5 !important;
+      color: #761925 !important;
+    }
+
+    .assignment-quick-actions button:nth-child(n + 3) {
+      background: #fff !important;
+      color: #465368 !important;
+    }
+
+    .assignment-quick-actions button:nth-child(n + 3):hover {
+      border-color: #cbd3dd;
+      background: #f7f8fa !important;
+    }
+
+    .schedule-loading-state {
+      display: flex;
+      min-height: 112px;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border: 1px dashed #dfe4ea;
+      border-radius: 12px;
+      background: #fafbfc;
+      color: #647084;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .schedule-loading-spinner {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      border: 2px solid #ead8da;
+      border-top-color: #861b28;
+      border-radius: 50%;
+      animation: schedule-spinner .7s linear infinite;
+    }
+
+    .schedule-load-error {
+      margin: 0;
+      padding: 14px;
+      border: 1px solid #f0d0d0;
+      border-radius: 10px;
+      background: #fff7f7;
+      color: #9c2f38;
+      font-size: 12px;
+      font-weight: 650;
+      text-align: center;
+    }
+
+    @keyframes schedule-spinner {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 420px) {
+      #student-schedule-weekdays {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .assignment-quick-actions button {
+        flex: 1 1 calc(50% - 8px);
       }
     }

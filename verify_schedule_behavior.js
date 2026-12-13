@@ -307,16 +307,29 @@ const fetchScheduleDataMatch = app.match(
   /    async function fetchScheduleData\(forceRefresh = false\) \{[\s\S]*?\n    \}/
 );
 assert(fetchScheduleDataMatch, 'Schedule data refresh function is missing.');
+const openStudentScheduleMatch = app.match(
+  /    function openStudentSchedule\(studentId\) \{[\s\S]*?\n    \}/
+);
+assert(openStudentScheduleMatch, 'Student schedule opener is missing.');
+assert(
+  openStudentScheduleMatch[0].indexOf("modal-student-schedule').classList.remove('hidden')") <
+    openStudentScheduleMatch[0].indexOf('void loadScheduleDirectory()'),
+  'The student schedule modal must open before waiting for schedule data.'
+);
 
 function createScheduleHarness(apiCall) {
   const createHarness = new Function('apiCall', `
     let scheduleCache = null;
     let scheduleCachePromise = null;
     let scheduleCacheRequestId = 0;
+    const persistedSchedules = [];
+    function hydrateScheduleCache() { return scheduleCache; }
+    function persistScheduleCache(data) { persistedSchedules.push(data); }
     ${fetchScheduleDataMatch[0]}
     return {
       fetchScheduleData,
-      getScheduleCache: () => scheduleCache
+      getScheduleCache: () => scheduleCache,
+      getPersistedSchedules: () => persistedSchedules
     };
   `);
   return createHarness(apiCall);
@@ -354,6 +367,11 @@ async function verifyForcedRefreshAndRequestOrdering() {
     harness.getScheduleCache().version,
     'latest',
     'An older request must not overwrite data returned by a forced refresh.'
+  );
+  assert.strictEqual(
+    harness.getPersistedSchedules()[0].version,
+    'latest',
+    'The latest successful schedule response should be persisted for quick page transitions.'
   );
   await harness.fetchScheduleData();
   assert.strictEqual(requests.length, 2, 'A populated cache should satisfy a normal read.');
