@@ -316,6 +316,88 @@ assert(
     openStudentScheduleMatch[0].indexOf('void loadScheduleDirectory()'),
   'The student schedule modal must open before waiting for schedule data.'
 );
+const renderScheduleStudentBrowserMatch = app.match(
+  /    function renderScheduleStudentBrowser\(\) \{[\s\S]*?\n    \}/
+);
+assert(renderScheduleStudentBrowserMatch, 'Schedule student directory renderer is missing.');
+
+function verifyTeacherScheduleDirectoryAssignments() {
+  const students = [
+    { id: 'HV001', name: 'Assigned Student', assistants: ['Assistant A'] },
+    { id: 'HV002', name: 'Other Student', assistants: ['Assistant B'] },
+    { id: 'HV003', name: 'Unassigned Student', assistants: [] }
+  ];
+  const createRenderer = new Function(
+    'document',
+    'scheduleCache',
+    'currentUserRole',
+    'currentUserName',
+    'normalizeAssistants',
+    'escapeHtml',
+    `${renderScheduleStudentBrowserMatch[0]}\nreturn renderScheduleStudentBrowser;`
+  );
+  const createElements = () => {
+    const list = { innerHTML: '' };
+    const empty = {
+      textContent: '',
+      hidden: true,
+      classList: {
+        toggle(_name, isHidden) { empty.hidden = isHidden; }
+      }
+    };
+    return {
+      list,
+      empty,
+      document: {
+        getElementById(id) {
+          if (id === 'schedule-student-list') return list;
+          if (id === 'schedule-student-search') return { value: '' };
+          if (id === 'schedule-student-empty') return empty;
+          return null;
+        }
+      }
+    };
+  };
+  const normalizeAssistants = value => Array.isArray(value) ? value : String(value || '').split(',');
+  const escapeHtml = value => String(value);
+
+  const teacherElements = createElements();
+  createRenderer(
+    teacherElements.document,
+    { students },
+    'teacher',
+    'Assistant A',
+    normalizeAssistants,
+    escapeHtml
+  )();
+  assert.match(teacherElements.list.innerHTML, /Assigned Student/);
+  assert.doesNotMatch(teacherElements.list.innerHTML, /Other Student|Unassigned Student/);
+
+  const emptyTeacherElements = createElements();
+  createRenderer(
+    emptyTeacherElements.document,
+    { students },
+    'teacher',
+    'Assistant C',
+    normalizeAssistants,
+    escapeHtml
+  )();
+  assert.strictEqual(emptyTeacherElements.empty.textContent, 'Chưa có học viên được phân công cho bạn.');
+
+  const managerElements = createElements();
+  createRenderer(
+    managerElements.document,
+    { students },
+    'manager',
+    'Manager',
+    normalizeAssistants,
+    escapeHtml
+  )();
+  assert.match(managerElements.list.innerHTML, /Assigned Student/);
+  assert.match(managerElements.list.innerHTML, /Other Student/);
+  assert.match(managerElements.list.innerHTML, /Unassigned Student/);
+  console.log('Teacher schedule directory assignment filter OK.');
+}
 
 function createScheduleHarness(apiCall) {
   const createHarness = new Function('apiCall', `
@@ -384,6 +466,7 @@ verifyDeletingOneScheduledLesson();
 verifyCreatingMakeupLesson();
 verifySkippingRecurringOccurrence();
 verifySeriesActionRouting();
+verifyTeacherScheduleDirectoryAssignments();
 console.log('Schedule edit, end-series, delete, makeup, and skip behavior OK.');
 verifyForcedRefreshAndRequestOrdering().catch(error => {
   console.error(error);

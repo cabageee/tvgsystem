@@ -3734,7 +3734,13 @@
       const list = document.getElementById('schedule-student-list');
       if (!list || !scheduleCache) return;
       const search = (document.getElementById('schedule-student-search')?.value || '').trim().toLowerCase();
-      const students = (scheduleCache.students || []).filter(student =>
+      const directoryStudents = scheduleCache.students || [];
+      const assignedStudents = currentUserRole === 'teacher'
+        ? directoryStudents.filter(student =>
+          normalizeAssistants(student.assistants).includes(currentUserName)
+        )
+        : directoryStudents;
+      const students = assignedStudents.filter(student =>
         !search || `${student.id} ${student.name}`.toLowerCase().includes(search)
       );
       list.innerHTML = students.map(student => `
@@ -3745,7 +3751,13 @@
           </span>
           <span class="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[10px] font-bold text-[#8B1515]">Lịch học</span>
         </button>`).join('');
-      document.getElementById('schedule-student-empty')?.classList.toggle('hidden', students.length > 0);
+      const empty = document.getElementById('schedule-student-empty');
+      empty?.classList.toggle('hidden', students.length > 0);
+      if (empty && students.length === 0) {
+        empty.textContent = currentUserRole === 'teacher' && assignedStudents.length === 0
+          ? 'Chưa có học viên được phân công cho bạn.'
+          : 'Không có học viên phù hợp.';
+      }
     }
 
     function openStudentSchedule(studentId) {
