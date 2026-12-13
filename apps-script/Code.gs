@@ -729,7 +729,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'deleteLevel', 'changePassword', 'addStudent', 'updateAttendance',
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
-  'addTeacher', 'deleteTeacher', 'initDatabase',
+  'addTeacher', 'deleteTeacher', 'initDatabase', 'renumberStudentIds',
   'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
   'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
@@ -1153,6 +1153,10 @@ function handleApiAction(payload) {
 function authorizeLegacyApiAction_(actor, action, payload) {
   if (action === 'getData' || action === 'getAllData') return;
   if (action === 'getNextStudentId') return;
+  if (action === 'renumberStudentIds') {
+    if (actor.role === 'director') return;
+    throw new Error('Chỉ Giám đốc mới được đánh lại mã học viên.');
+  }
   if ([
     'getSchedule', 'getScheduleConflict', 'saveSchedule', 'deleteSchedule',
     'updateScheduleAttendance', 'createMakeupSchedule', 'skipScheduleOccurrence',
@@ -1392,6 +1396,8 @@ function dispatchApiAction_(payload, actor) {
 
     case 'initDatabase':
       return initDatabase();
+    case 'renumberStudentIds':
+      return renumberStudentIdsOnce();
 
     default:
       return {
@@ -3808,7 +3814,7 @@ function updateAttendance(studentId, sessionIndex, value, actor) {
       if (actor && actor.role === 'manager') {
         const existingEntry = parseSessionEntry_(values[row][index + 2]);
         const submittedEntry = parseSessionEntry_(nextValue);
-        nextValue = serializeSessionEntry_(existingEntry.date, submittedEntry.note);
+        nextValue = serializeSessionEntry_(existingEntry.date || submittedEntry.date, submittedEntry.note);
       }
       values[row][index + 2] = nextValue;
       sheet.getRange(row + 1, index + 3).setValue(nextValue);
@@ -4268,19 +4274,17 @@ function parseStudentIdNumber_(value) {
 }
 
 function generateNextStudentId(studentSheet, inactiveSheet) {
+  const properties = PropertiesService.getScriptProperties();
+  const savedSequence = Number(properties.getProperty(STUDENT_ID_SEQUENCE_PROPERTY_) || 0);
   const sheets = [studentSheet, inactiveSheet].filter(Boolean);
-  const usedNumbers = new Set();
-
-  sheets.forEach(sheet => {
+  const greatestExistingNumber = sheets.reduce((greatest, sheet) => {
     const values = sheet.getDataRange().getValues();
-    values.slice(1).forEach(row => {
-      const number = parseStudentIdNumber_(row[0]);
-      if (number > 0) usedNumbers.add(number);
-    });
-  });
-
-  let nextValue = 1;
-  while (usedNumbers.has(nextValue)) nextValue++;
+    return values.slice(1).reduce((max, row) => Math.max(max, parseStudentIdNumber_(row[0])), greatest);
+  }, 0);
+  const nextValue = Math.max(
+    Number.isSafeInteger(savedSequence) ? savedSequence : 0,
+    greatestExistingNumber
+  ) + 1;
   return 'HV' + String(nextValue).padStart(3, '0');
 }
 
@@ -4595,4 +4599,8 @@ function processPayment(studentId, packageSessions) {
     sessions: newSessions,
     feeStatus: 'Đã đóng'
   };
+}
+
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
 }

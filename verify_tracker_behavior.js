@@ -775,8 +775,8 @@ const staleSequenceInactiveSheet = makeMigrationSheet('StaleSequenceInactive', [
 scriptProperties.set('TVG_STUDENT_ID_LAST_NUMBER_V1', '410');
 assert.strictEqual(
   context.generateNextStudentId(staleSequenceActiveSheet, staleSequenceInactiveSheet),
-  'HV002',
-  'The next ID must use the smallest available number, not a stale saved sequence.'
+  'HV411',
+  'The next ID must continue after the highest existing or saved sequence.'
 );
 scriptProperties.delete('TVG_STUDENT_ID_LAST_NUMBER_V1');
 const migrationSheets = {
@@ -1521,6 +1521,12 @@ assert.strictEqual(
   attendancePermissionSheets.ThongTinHocSinh.rows[1][9],
   'Đã đóng',
   'Removing a session below the regular-class warning threshold must set fee status to paid.'
+);
+context.updateAttendance('HV001', 9, '2026-06-09', managerActor);
+assert.strictEqual(
+  savedAttendanceValue,
+  '2026-06-09',
+  'Managers must write their selected date when the attendance session is empty.'
 );
 assert.strictEqual(context.getFeeStatusFromWarning_(11, 'Full'), 'Đã đóng');
 assert.strictEqual(context.getFeeStatusFromWarning_(12, 'Full'), 'Chưa đóng');

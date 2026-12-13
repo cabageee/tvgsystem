@@ -36,6 +36,13 @@ function pageFileMap() {
 
 function createAppsScriptBackend() {
   let source = readSource('tracker-backend.gs.txt');
+  if (source.includes('const APP_SCRIPT_PAGE_FILES_')
+    && source.includes('function doGet(e)')) {
+    if (!/function include\(filename\)/.test(source)) {
+      source += `\n\nfunction include(filename) {\n  return HtmlService.createHtmlOutputFromFile(filename).getContent();\n}\n`;
+    }
+    return source;
+  }
   const routeMap = JSON.stringify(pageFileMap(), null, 2)
     .replace(/"([^"]+)":/g, "'$1':")
     .replace(/"([^"]+)"/g, "'$1'");

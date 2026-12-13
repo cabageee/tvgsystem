@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbypDfh9qoNIVjpRGTKz2f2hvZ-JVRkIOEKb9j_tv3CY-VXL-o1UlKAKCN_2I0do4Thf/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzONjump_UbV9LAc8HSdJpsswFIqDQrXLUCIloworrgLcTkhccAr2NSHNbwv3dxnBqV/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -5085,6 +5085,7 @@
       if (passwordUsername) passwordUsername.innerText = name;
 
       const badge = document.getElementById('user-role-badge');
+      document.getElementById('renumber-student-ids-button')?.classList.toggle('hidden', role !== 'director');
       if (['director', 'manager'].includes(role)) {
         const isManager = role === 'manager';
         badge.innerText = isManager ? 'Manager' : 'Admin';
@@ -5107,6 +5108,35 @@
       }
       updateAllViews();
       if (role === 'teacher') loadTeacherTrackerTasks();
+    }
+
+    async function renumberStudentIds() {
+      if (currentUserRole !== 'director') {
+        showToast('Chỉ Giám đốc mới được đánh lại mã học viên.', 'error');
+        return;
+      }
+      const confirmed = await showConfirmModal(
+        'Đánh lại mã học viên từ HV001 theo thứ tự tên hiện tại? Hệ thống sẽ cập nhật toàn bộ sheet liên quan và tự tạo bản sao lưu.'
+      );
+      if (!confirmed) return;
+
+      const button = document.getElementById('renumber-student-ids-button');
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Đang đánh lại...';
+      }
+      try {
+        const result = await apiCall('renumberStudentIds');
+        showToast(`Đã đánh lại ${result.count} học viên từ HV001 đến ${result.lastId}.`, 'success');
+        await fetchDataFromGoogleSheet(true);
+      } catch (error) {
+        showToast(error?.message || 'Không thể đánh lại mã học viên.', 'error');
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = '# Đánh lại mã học viên';
+        }
+      }
     }
 
     async function logout() {
