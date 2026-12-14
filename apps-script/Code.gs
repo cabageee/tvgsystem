@@ -41,10 +41,14 @@ const API_QUEUE_WORKER_BATCH_MS_ = 4 * 60 * 1000;
 const API_QUEUE_MAX_PAYLOAD_LENGTH_ = 45000;
 const API_QUEUE_WORKER_PROPERTY_ = 'API_QUEUE_WORKER_ACTIVE';
 const TRACKER_WEEKLY_MAINTENANCE_PROPERTY_ = 'TRACKER_LAST_WEEKLY_MAINTENANCE';
-const STUDENT_ID_SEQUENCE_PROPERTY_ = 'TVG_STUDENT_ID_LAST_NUMBER_V1';
 const STUDENT_ID_RENUMBERED_PROPERTY_ = 'TVG_STUDENT_IDS_RENUMBERED_V1';
 const STUDENT_SCHEDULE_COLUMN_ = 'Lịch học';
 const STUDENT_SCHEDULE_MIGRATION_PROPERTY_ = 'TVG_STUDENT_SCHEDULE_MIGRATED_V1';
+const MASTER_DATA_CACHE_KEY_ = 'TVG_MASTER_DATA_CACHE_V1';
+const LOGIN_OPTIONS_CACHE_KEY_ = 'TVG_LOGIN_OPTIONS_CACHE_V1';
+const MASTER_DATA_CACHE_TTL_SECONDS_ = 8;
+const LOGIN_OPTIONS_CACHE_TTL_SECONDS_ = 30;
+const MASTER_DATA_CACHE_MAX_LENGTH_ = 90000;
 
 function getSpreadsheet() {
   if (SPREADSHEET_ID && SPREADSHEET_ID.trim() !== '') {
@@ -733,6 +737,30 @@ const API_WRITE_ACTIONS_ = new Set([
   'getScheduleConflict', 'saveSchedule', 'deleteSchedule', 'updateScheduleAttendance',
   'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
+const MASTER_DATA_MUTATION_ACTIONS_ = new Set([
+  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLevel', 'deleteLevel',
+  'addStudent', 'updateAttendance', 'updateAssistants', 'update_assistants',
+  'updateLevel', 'update_level', 'updateStudentInfo', 'moveToInactive',
+  'restoreStudent', 'saveMasterData', 'addTeacher', 'deleteTeacher',
+  'initDatabase', 'renumberStudentIds'
+]);
+const LOGIN_OPTIONS_MUTATION_ACTIONS_ = new Set([
+  'addTeacher', 'deleteTeacher', 'initDatabase'
+]);
+
+function invalidateApiReadCaches_(action) {
+  const invalidateMasterData = MASTER_DATA_MUTATION_ACTIONS_.has(action);
+  const invalidateLoginOptions = LOGIN_OPTIONS_MUTATION_ACTIONS_.has(action);
+  if (!invalidateMasterData && !invalidateLoginOptions) return;
+
+  try {
+    const cache = CacheService.getScriptCache();
+    if (invalidateMasterData) cache.remove(MASTER_DATA_CACHE_KEY_);
+    if (invalidateLoginOptions) cache.remove(LOGIN_OPTIONS_CACHE_KEY_);
+  } catch (error) {
+    console.warn(`Không thể xóa cache API sau thao tác "${action}":`, error);
+  }
+}
 
 function apiQueueSheet_() {
   const ss = getSpreadsheet();
@@ -986,7 +1014,12 @@ function processQueuedApiRequests_() {
         const actor = apiQueueActor_(row[4], row[5]);
         payload.token = issueTrackerSession_(actor);
         if (!action.startsWith('tracker')) authorizeLegacyApiAction_(actor, action, payload);
-        const result = dispatchApiAction_(payload, actor);
+        let result;
+        try {
+          result = dispatchApiAction_(payload, actor);
+        } finally {
+          invalidateApiReadCaches_(action);
+        }
         if (!result || result.status === 'error') {
           throw new Error(result?.message || 'Apps Script không xác nhận thao tác.');
         }
@@ -1114,6 +1147,7 @@ function dispatchApiWriteWithLock_(payload, actor) {
   try {
     return dispatchApiAction_(payload, actor);
   } finally {
+    invalidateApiReadCaches_(payload && payload.action);
     lock.releaseLock();
   }
 }
@@ -1254,7 +1288,7 @@ function dispatchApiAction_(payload, actor) {
     case 'getLoginOptions':
       return {
         status: 'success',
-        teachers: readTeachers(requireSheet_(TAB.TEACHERS)).map(teacher => teacher.name)
+        teachers: getCachedLoginTeacherNames_()
       };
     case 'trackerBootstrap':
       return trackerBootstrap_(payload.token);
@@ -1313,7 +1347,8 @@ function dispatchApiAction_(payload, actor) {
         status: 'success',
         studentId: generateNextStudentId(
           requireSheet_(TAB.STUDENTS),
-          requireSheet_(TAB.INACTIVE)
+          requireSheet_(TAB.INACTIVE),
+          requireSheet_(TAB.ATTENDANCE)
         )
       };
 
@@ -1321,7 +1356,11 @@ function dispatchApiAction_(payload, actor) {
       return updateFeeStatus(payload.studentId, payload.feeStatus); 
 
     case 'processPayment':
-      return processPayment(payload.studentId, payload.packageSessions);
+      return processPayment(
+        payload.studentId,
+        payload.packageSessions,
+        payload.expectedCompletedCount
+      );
 
     case 'addLevel':
       return addLevel(payload.level);
@@ -3374,38 +3413,84 @@ function trackerValidDate_(value) {
 // ĐỌC TOÀN BỘ DỮ LIỆU
 // =====================================================
 
+function getCompressedCachedValue_(key) {
+  try {
+    const compressed = CacheService.getScriptCache().get(key);
+    if (!compressed) return null;
+    const bytes = Utilities.base64Decode(compressed);
+    const json = Utilities.ungzip(Utilities.newBlob(bytes)).getDataAsString('UTF-8');
+    return JSON.parse(json);
+  } catch (error) {
+    console.warn(`Không thể đọc cache API "${key}":`, error);
+    return null;
+  }
+}
+
+function putCompressedCachedValue_(key, value, ttlSeconds) {
+  try {
+    const json = JSON.stringify(value);
+    const compressed = Utilities.gzip(Utilities.newBlob(json, 'application/json'));
+    const encoded = Utilities.base64Encode(compressed.getBytes());
+    if (encoded.length <= MASTER_DATA_CACHE_MAX_LENGTH_) {
+      CacheService.getScriptCache().put(key, encoded, ttlSeconds);
+    }
+  } catch (error) {
+    console.warn(`Không thể ghi cache API "${key}":`, error);
+  }
+}
+
+function getCachedLoginTeacherNames_() {
+  const cachedNames = getCompressedCachedValue_(LOGIN_OPTIONS_CACHE_KEY_);
+  if (Array.isArray(cachedNames)) return cachedNames;
+
+  const names = readTeachers(requireSheet_(TAB.TEACHERS))
+    .map(teacher => teacher.name);
+  putCompressedCachedValue_(
+    LOGIN_OPTIONS_CACHE_KEY_,
+    names,
+    LOGIN_OPTIONS_CACHE_TTL_SECONDS_
+  );
+  return names;
+}
+
 function getAllData(actor) {
-  let students = readStudents(
-    requireSheet_(TAB.STUDENTS),
-    requireSheet_(TAB.ATTENDANCE)
-  );
-
-  let inactive = readInactive(
-    requireSheet_(TAB.INACTIVE)
-  );
-
-  if (actor && actor.role === 'teacher') {
-    students = students.filter(student => student.assistants.indexOf(actor.name) !== -1);
-    inactive = inactive.filter(student => student.assistants.indexOf(actor.name) !== -1);
+  let masterData = getCompressedCachedValue_(MASTER_DATA_CACHE_KEY_);
+  if (!masterData || !Array.isArray(masterData.data)
+    || !Array.isArray(masterData.inactive) || !Array.isArray(masterData.teachers)
+    || !masterData.config) {
+    const config = readConfig(requireSheet_(TAB.CONFIG));
+    masterData = {
+      data: readStudents(
+        requireSheet_(TAB.STUDENTS),
+        requireSheet_(TAB.ATTENDANCE)
+      ),
+      inactive: readInactive(requireSheet_(TAB.INACTIVE)),
+      teachers: readTeachers(requireSheet_(TAB.TEACHERS))
+        .map(teacher => ({ name: teacher.name })),
+      config: {
+        customLevels: config.customLevels,
+        trackerManager: config.trackerManager
+      }
+    };
+    putCompressedCachedValue_(
+      MASTER_DATA_CACHE_KEY_,
+      masterData,
+      MASTER_DATA_CACHE_TTL_SECONDS_
+    );
   }
 
-  const teachers = readTeachers(
-    requireSheet_(TAB.TEACHERS)
-  ).map(teacher => ({ name: teacher.name }));
-
-  const config = readConfig(
-    requireSheet_(TAB.CONFIG)
-  );
+  const isTeacher = actor && actor.role === 'teacher';
 
   return {
     status: 'success',
-    data: students,
-    inactive: inactive,
-    teachers: teachers,
-    config: {
-      customLevels: config.customLevels,
-      trackerManager: config.trackerManager
-    }
+    data: isTeacher
+      ? masterData.data.filter(student => student.assistants.indexOf(actor.name) !== -1)
+      : masterData.data,
+    inactive: isTeacher
+      ? masterData.inactive.filter(student => student.assistants.indexOf(actor.name) !== -1)
+      : masterData.inactive,
+    teachers: masterData.teachers,
+    config: masterData.config
   };
 }
 
@@ -3682,9 +3767,9 @@ function addStudent(student, actor) {
   const attendanceSheet = requireSheet_(TAB.ATTENDANCE);
   const inactiveSheet = requireSheet_(TAB.INACTIVE);
 
-  const id = generateNextStudentId(studentSheet, inactiveSheet);
+  const id = generateNextStudentId(studentSheet, inactiveSheet, attendanceSheet);
 
-  const existing = [studentSheet, inactiveSheet]
+  const existing = [studentSheet, inactiveSheet, attendanceSheet]
     .flatMap(sheet => sheet.getDataRange().getValues().slice(1))
     .map(row => String(row[0] || '').trim());
 
@@ -3735,11 +3820,6 @@ function addStudent(student, actor) {
       ...Array(40).fill('')
     ]);
   }
-
-  PropertiesService.getScriptProperties().setProperty(
-    STUDENT_ID_SEQUENCE_PROPERTY_,
-    String(parseStudentIdNumber_(id))
-  );
 
   return {
     status: 'success',
@@ -4273,18 +4353,23 @@ function parseStudentIdNumber_(value) {
   return match ? Number(match[1]) : 0;
 }
 
-function generateNextStudentId(studentSheet, inactiveSheet) {
-  const properties = PropertiesService.getScriptProperties();
-  const savedSequence = Number(properties.getProperty(STUDENT_ID_SEQUENCE_PROPERTY_) || 0);
-  const sheets = [studentSheet, inactiveSheet].filter(Boolean);
-  const greatestExistingNumber = sheets.reduce((greatest, sheet) => {
-    const values = sheet.getDataRange().getValues();
-    return values.slice(1).reduce((max, row) => Math.max(max, parseStudentIdNumber_(row[0])), greatest);
-  }, 0);
-  const nextValue = Math.max(
-    Number.isSafeInteger(savedSequence) ? savedSequence : 0,
-    greatestExistingNumber
-  ) + 1;
+function generateNextStudentId(studentSheet, inactiveSheet, attendanceSheet) {
+  const sheets = [studentSheet, inactiveSheet, attendanceSheet].filter(Boolean);
+  const sheetValues = new Map(
+    sheets.map(sheet => [sheet, sheet.getDataRange().getValues()])
+  );
+  const activeRows = studentSheet ? (sheetValues.get(studentSheet) || []).slice(1) : [];
+  const activeStudentCount = activeRows.filter(row => String(row[0] || '').trim()).length;
+  const usedNumbers = new Set();
+  sheetValues.forEach(values => {
+    values.slice(1).forEach(row => {
+      const number = parseStudentIdNumber_(row[0]);
+      if (Number.isSafeInteger(number) && number > 0) usedNumbers.add(number);
+    });
+  });
+
+  let nextValue = activeStudentCount + 1;
+  while (usedNumbers.has(nextValue)) nextValue++;
   return 'HV' + String(nextValue).padStart(3, '0');
 }
 
@@ -4370,7 +4455,6 @@ function renumberStudentIdsOnce() {
       createStudentIdBackup_(spreadsheet, inactiveSheet, 'Inactive', timestamp),
       createStudentIdBackup_(spreadsheet, attendanceSheet, 'Attendance', timestamp)
     ];
-    const previousSequence = properties.getProperty(STUDENT_ID_SEQUENCE_PROPERTY_);
     let columnsUpdated = false;
     try {
       const updateIdColumn = (sheet, values) => {
@@ -4385,7 +4469,6 @@ function renumberStudentIdsOnce() {
       updateIdColumn(studentSheet, studentValues);
       updateIdColumn(inactiveSheet, inactiveValues);
       updateIdColumn(attendanceSheet, attendanceValues);
-      properties.setProperty(STUDENT_ID_SEQUENCE_PROPERTY_, String(records.length));
       properties.setProperty(
         STUDENT_ID_RENUMBERED_PROPERTY_,
         JSON.stringify({ completedAt: new Date().toISOString(), count: records.length, backups: backupNames })
@@ -4407,8 +4490,6 @@ function renumberStudentIdsOnce() {
           }
         });
       }
-      if (previousSequence == null) properties.deleteProperty(STUDENT_ID_SEQUENCE_PROPERTY_);
-      else properties.setProperty(STUDENT_ID_SEQUENCE_PROPERTY_, previousSequence);
       properties.deleteProperty(STUDENT_ID_RENUMBERED_PROPERTY_);
       if (rollbackErrors.length) {
         throw new Error(`${error.message} Không hoàn tác được mã trên: ${rollbackErrors.join(', ')}. Bản sao lưu: ${backupNames.join(', ')}.`);
@@ -4555,7 +4636,26 @@ function updateFeeStatus(studentId, feeStatus) {
   return { status: 'error', message: 'Không tìm thấy học viên có ID: ' + studentId };
 }
 
-function processPayment(studentId, packageSessions) {
+function paymentSessionStatePropertyKey_(studentId) {
+  const safeStudentId = String(studentId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 80);
+  return `TVG_PAYMENT_SESSION_STATE_${safeStudentId}`;
+}
+
+function paymentSessionStateFingerprint_(sessions) {
+  const serializedSessions = JSON.stringify(
+    sessions.map(value => parseSessionEntry_(value).date)
+  );
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    serializedSessions
+  );
+  return Utilities.base64Encode(digest);
+}
+
+function processPayment(studentId, packageSessions, expectedCompletedCount) {
   const shiftCount = Number(packageSessions);
   if (![12, 24, 36].includes(shiftCount)) {
     return { status: 'error', message: 'Gói học không hợp lệ' };
@@ -4583,15 +4683,90 @@ function processPayment(studentId, packageSessions) {
     return { status: 'error', message: 'Không tìm thấy dữ liệu điểm danh của học viên' };
   }
 
-  const currentSessions = attendanceSheet
+  const currentSessionValues = attendanceSheet
     .getRange(attendanceRow, 4, 1, 40)
-    .getValues()[0]
-    .map(value => value instanceof Date ? formatDate(value) : String(value || ''));
+    .getValues()[0];
+  const currentSessions = currentSessionValues.map(value =>
+    value instanceof Date ? formatDate(value) : String(value || '')
+  );
+  const properties = PropertiesService.getScriptProperties();
+  const propertyKey = paymentSessionStatePropertyKey_(studentId);
+  const previousPaymentStateValue = properties.getProperty(propertyKey);
+  let previousPaymentState = null;
+  if (previousPaymentStateValue) {
+    try {
+      previousPaymentState = JSON.parse(previousPaymentStateValue);
+    } catch (error) {
+      previousPaymentState = { fingerprint: previousPaymentStateValue };
+    }
+  }
+  const currentFingerprint = paymentSessionStateFingerprint_(currentSessions);
+  const currentCompletedCount = currentSessions
+    .filter(value => parseSessionEntry_(value).date)
+    .length;
+  if (expectedCompletedCount !== undefined && expectedCompletedCount !== null) {
+    const expectedCount = Number(expectedCompletedCount);
+    if (!Number.isInteger(expectedCount) || expectedCount < 0) {
+      return { status: 'error', message: 'Số buổi hiện tại không hợp lệ.' };
+    }
+    if (expectedCount !== currentCompletedCount) {
+      return {
+        status: 'error',
+        code: 'PAYMENT_DATA_STALE',
+        message: 'Dữ liệu học viên đã thay đổi trên thiết bị khác.'
+      };
+    }
+  }
+  if (previousPaymentState && (
+    previousPaymentState.fingerprint === currentFingerprint
+    || (Number.isInteger(Number(previousPaymentState.completedCount))
+      && currentCompletedCount <= Number(previousPaymentState.completedCount))
+  )) {
+    return {
+      status: 'error',
+      code: 'PAYMENT_ALREADY_APPLIED',
+      message: 'Gói học đã được gia hạn với dữ liệu này. Đang tải lại dữ liệu mới nhất.'
+    };
+  }
+
   const newSessions = currentSessions.slice(shiftCount)
     .concat(Array(shiftCount).fill(''));
-
-  attendanceSheet.getRange(attendanceRow, 4, 1, 40).setValues([newSessions]);
-  studentSheet.getRange(studentRow, 10).setValue('Đã đóng');
+  const previousFeeStatus = studentSheet.getRange(studentRow, 10).getValue();
+  const nextPaymentState = JSON.stringify({
+    fingerprint: paymentSessionStateFingerprint_(newSessions),
+    completedCount: newSessions.filter(value => parseSessionEntry_(value).date).length
+  });
+  try {
+    attendanceSheet.getRange(attendanceRow, 4, 1, 40).setValues([newSessions]);
+    studentSheet.getRange(studentRow, 10).setValue('Đã đóng');
+    properties.setProperty(propertyKey, nextPaymentState);
+  } catch (error) {
+    const rollbackErrors = [];
+    try {
+      attendanceSheet.getRange(attendanceRow, 4, 1, 40).setValues([currentSessionValues]);
+    } catch (rollbackError) {
+      rollbackErrors.push(`điểm danh: ${rollbackError.message || rollbackError}`);
+    }
+    try {
+      studentSheet.getRange(studentRow, 10).setValue(previousFeeStatus);
+    } catch (rollbackError) {
+      rollbackErrors.push(`học phí: ${rollbackError.message || rollbackError}`);
+    }
+    try {
+      if (previousPaymentStateValue) {
+        properties.setProperty(propertyKey, previousPaymentStateValue);
+      }
+      else properties.deleteProperty(propertyKey);
+    } catch (rollbackError) {
+      rollbackErrors.push(`dấu gia hạn: ${rollbackError.message || rollbackError}`);
+    }
+    if (rollbackErrors.length) {
+      throw new Error(
+        `Không thể hoàn tất gia hạn (${error.message || error}) và có lỗi khi khôi phục ${rollbackErrors.join('; ')}.`
+      );
+    }
+    throw error;
+  }
 
   return {
     status: 'success',

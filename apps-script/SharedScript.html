@@ -1733,15 +1733,32 @@
       try {
         const result = await apiCall('processPayment', {
           studentId,
-          packageSessions
+          packageSessions,
+          expectedCompletedCount: Number(student.completedSessions) || 0
         });
+        if (['PAYMENT_ALREADY_APPLIED', 'PAYMENT_DATA_STALE'].includes(result?.code)) {
+          closeModal('modal-payment');
+          const refreshed = await fetchDataFromGoogleSheet();
+          showToast(
+            result.code === 'PAYMENT_ALREADY_APPLIED'
+              ? refreshed
+                ? 'Lần gia hạn trước đã được ghi nhận; dữ liệu đã được cập nhật.'
+                : 'Lần gia hạn trước đã được ghi nhận. Chưa tải được dữ liệu mới; vui lòng bấm Làm mới.'
+              : refreshed
+                ? 'Dữ liệu học viên vừa được thay đổi; đã tải lại. Vui lòng kiểm tra trước khi gia hạn.'
+                : 'Dữ liệu học viên vừa được thay đổi nhưng chưa tải lại được; vui lòng bấm Làm mới.',
+            refreshed ? 'success' : 'error'
+          );
+          return;
+        }
         if (result?.status !== 'success') throw new Error(result?.message || 'Thanh toán thất bại');
 
-        student.sessions = result.sessions || Array(40).fill('');
-        student.feeStatus = 'Đã đóng';
+        student.sessions = Array.isArray(result.sessions) ? result.sessions : Array(40).fill('');
+        student.feeStatus = result.feeStatus || 'Đã đóng';
         recalculateCompletedSessions();
         saveAllDataToLocalStorage();
         closeModal('modal-payment');
+        updateAllViews(true);
         void refreshDataAfterMutation();
         showToast(`Đã thanh toán cho ${student.name}`);
       } catch (error) {
@@ -2624,6 +2641,7 @@
         if (result.feeStatus) {
           student.feeStatus = result.feeStatus;
           saveAllDataToLocalStorage();
+          updateAllViews(true);
         }
         void fetchScheduleData(true).then(() => {
           if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
@@ -3735,7 +3753,13 @@
       const list = document.getElementById('schedule-student-list');
       if (!list || !scheduleCache) return;
       const search = (document.getElementById('schedule-student-search')?.value || '').trim().toLowerCase();
-      const students = (scheduleCache.students || []).filter(student =>
+      const directoryStudents = scheduleCache.students || [];
+      const assignedStudents = currentUserRole === 'teacher'
+        ? directoryStudents.filter(student =>
+          normalizeAssistants(student.assistants).includes(currentUserName)
+        )
+        : directoryStudents;
+      const students = assignedStudents.filter(student =>
         !search || `${student.id} ${student.name}`.toLowerCase().includes(search)
       );
       list.innerHTML = students.map(student => `
@@ -3746,7 +3770,13 @@
           </span>
           <span class="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-[10px] font-bold text-[#8B1515]">Lịch học</span>
         </button>`).join('');
-      document.getElementById('schedule-student-empty')?.classList.toggle('hidden', students.length > 0);
+      const empty = document.getElementById('schedule-student-empty');
+      empty?.classList.toggle('hidden', students.length > 0);
+      if (empty && students.length === 0) {
+        empty.textContent = currentUserRole === 'teacher' && assignedStudents.length === 0
+          ? 'Chưa có học viên được phân công cho bạn.'
+          : 'Không có học viên phù hợp.';
+      }
     }
 
     function openStudentSchedule(studentId) {

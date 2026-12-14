@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thien-vy-global-v84';
+const CACHE_NAME = 'thien-vy-global-v85';
 const APP_FILES = [
   './',
   './index.html',
@@ -78,6 +78,9 @@ self.addEventListener('fetch', event => {
   if (APP_FILE_URLS.has(request.url)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
+      const cachedResponse = await cache.match(request);
+      if (cachedResponse) return cachedResponse;
+
       try {
         const response = await fetch(request);
         if (response.ok) await cache.put(request, response.clone());

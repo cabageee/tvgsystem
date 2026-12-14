@@ -2,6 +2,7 @@ const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
 const vm = require('vm');
+const zlib = require('zlib');
 
 const backend = fs.readFileSync('tracker-backend.gs.txt', 'utf8');
 assert.notEqual(backend.indexOf('// TRACKER GANTT'), -1, 'Workspace Tracker backend section is missing.');
@@ -26,6 +27,13 @@ let hmacCallCount = 0;
 const scriptCache = new Map();
 const scriptProperties = new Map();
 const writes = [];
+function makeMockBlob(value) {
+  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value || []);
+  return {
+    getBytes: () => Array.from(bytes),
+    getDataAsString: () => bytes.toString('utf8')
+  };
+}
 const taskSheet = {
   getRange(row, column, _numRows, numColumns) {
     return {
@@ -48,7 +56,11 @@ const context = {
   console,
   Logger: { log() {} },
   Utilities: {
+    DigestAlgorithm: { SHA_256: 'sha256' },
     getUuid: () => '01234567-89ab-cdef-0123-456789abcdef',
+    computeDigest(algorithm, value) {
+      return Array.from(crypto.createHash(algorithm).update(value).digest());
+    },
     computeHmacSha256Signature(value, key) {
       hmacCallCount++;
       assert.strictEqual(typeof value, 'string', 'HMAC iterations must pass the digest as a supported string input.');
@@ -56,6 +68,18 @@ const context = {
     },
     base64Encode(value) {
       return Buffer.from(value).toString('base64');
+    },
+    base64Decode(value) {
+      return Array.from(Buffer.from(value, 'base64'));
+    },
+    newBlob(value) {
+      return makeMockBlob(value);
+    },
+    gzip(blob) {
+      return makeMockBlob(zlib.gzipSync(Buffer.from(blob.getBytes())));
+    },
+    ungzip(blob) {
+      return makeMockBlob(zlib.gunzipSync(Buffer.from(blob.getBytes())));
     },
     formatDate(date, _timezone, format) {
       if (format === 'yyyy-MM-dd') return date.toISOString().slice(0, 10);
@@ -653,7 +677,7 @@ const nextStudentIdPreview = context.handleApiAction({
   action: 'getNextStudentId',
   token: 'manager-token'
 });
-assert.strictEqual(nextStudentIdPreview.studentId, 'HV005', 'The ID preview must use the backend sequence.');
+assert.strictEqual(nextStudentIdPreview.studentId, 'HV005', 'The ID preview must follow the active roster and avoid occupied IDs.');
 context.requireSheet_ = originalApiAddRequireSheet;
 context.trackerActor_ = originalApiAddTrackerActor;
 
@@ -764,19 +788,36 @@ const migrationSpreadsheet = {
   getSheetByName: name => migrationSheetMap[name] || null,
   getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'
 };
-const staleSequenceActiveSheet = makeMigrationSheet('StaleSequenceActive', [
+const activeStudentIdRows = Array.from({ length: 87 }, (_value, index) => [
+  `HV${String(index + 1).padStart(3, '0')}`,
+  `Student ${index + 1}`
+]);
+const activeIdSheet = makeMigrationSheet('ActiveIds', [
   ['ID', 'Name'],
-  ['HV001', 'A'],
-  ['HV410', 'B']
+  ...activeStudentIdRows
 ]);
-const staleSequenceInactiveSheet = makeMigrationSheet('StaleSequenceInactive', [
-  ['ID', 'Name']
+const inactiveIdSheet = makeMigrationSheet('InactiveIds', [
+  ['ID', 'Name'],
+  ['HV412', 'Archived student']
 ]);
-scriptProperties.set('TVG_STUDENT_ID_LAST_NUMBER_V1', '410');
+const attendanceIdSheet = makeMigrationSheet('AttendanceIds', [['ID', 'Name']]);
+scriptProperties.set('TVG_STUDENT_ID_LAST_NUMBER_V1', '412');
 assert.strictEqual(
-  context.generateNextStudentId(staleSequenceActiveSheet, staleSequenceInactiveSheet),
-  'HV411',
-  'The next ID must continue after the highest existing or saved sequence.'
+  context.generateNextStudentId(activeIdSheet, inactiveIdSheet, attendanceIdSheet),
+  'HV088',
+  'The next ID must follow the active roster instead of a stale global sequence when the ID is unused.'
+);
+inactiveIdSheet.rows.push(['HV088', 'Archived student using next number']);
+assert.strictEqual(
+  context.generateNextStudentId(activeIdSheet, inactiveIdSheet, attendanceIdSheet),
+  'HV089',
+  'The generator must skip an ID still used by an inactive student.'
+);
+attendanceIdSheet.rows.push(['HV089', 'Attendance-only record']);
+assert.strictEqual(
+  context.generateNextStudentId(activeIdSheet, inactiveIdSheet, attendanceIdSheet),
+  'HV090',
+  'The generator must also avoid IDs that remain in attendance records.'
 );
 scriptProperties.delete('TVG_STUDENT_ID_LAST_NUMBER_V1');
 const migrationSheets = {
@@ -1648,20 +1689,110 @@ assert.strictEqual(
   'A new student must receive HV004 after HV001, HV002, and HV003 are already used.'
 );
 
-context.readStudents = () => [
-  { id: 'HV001', assistants: ['An'] },
-  { id: 'HV002', assistants: ['Bình'] }
-];
+const paymentOriginalGetSpreadsheet = context.getSpreadsheet;
+const originalPaymentRequireSheet = context.requireSheet_;
+const initialPaymentSessions = Array.from(
+  { length: 40 },
+  (_value, index) => index < 14 ? `0${index + 1}/11/2026` : ''
+);
+const paymentStudentValues = Array(14).fill('');
+paymentStudentValues[0] = 'HV500';
+paymentStudentValues[9] = 'Chưa đóng';
+const paymentStudentSheet = makeSheet([
+  Array(14).fill(''),
+  paymentStudentValues
+]);
+const paymentAttendanceSheet = makeSheet([
+  Array(43).fill(''),
+  ['HV500', 'Học viên thử', '01/01/2026', ...initialPaymentSessions]
+]);
+context.getSpreadsheet = () => ({});
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? paymentStudentSheet
+  : name === 'DiemDanh'
+    ? paymentAttendanceSheet
+    : null;
+const firstPayment = context.processPayment('HV500', 12);
+assert.strictEqual(firstPayment.status, 'success');
+assert.strictEqual(
+  paymentAttendanceSheet.rows[1].slice(3, 43).filter(Boolean).length,
+  2,
+  'Renewing a 14-session student with a 12-session package must preserve the two unshifted sessions.'
+);
+const sessionsAfterFirstPayment = paymentAttendanceSheet.rows[1].slice(3, 43);
+assert.strictEqual(
+  context.processPayment('HV500', 12, 14).code,
+  'PAYMENT_DATA_STALE',
+  'A payment request based on the pre-renewal attendance count must be rejected.'
+);
+const duplicatePayment = context.processPayment('HV500', 12, 2);
+assert.strictEqual(duplicatePayment.code, 'PAYMENT_ALREADY_APPLIED');
+assert.deepStrictEqual(
+  paymentAttendanceSheet.rows[1].slice(3, 43),
+  sessionsAfterFirstPayment,
+  'A duplicate renewal must not shift attendance a second time.'
+);
+paymentAttendanceSheet.rows[1][3] = '15/11/2026';
+const sessionsAfterAttendanceCorrection = paymentAttendanceSheet.rows[1].slice(3, 43);
+assert.strictEqual(
+  context.processPayment('HV500', 12).code,
+  'PAYMENT_ALREADY_APPLIED',
+  'Correcting an existing attendance date must not make a duplicate renewal eligible.'
+);
+assert.deepStrictEqual(
+  paymentAttendanceSheet.rows[1].slice(3, 43),
+  sessionsAfterAttendanceCorrection,
+  'A duplicate renewal must preserve corrected attendance data.'
+);
+for (let index = 2; index < 12; index++) {
+  paymentAttendanceSheet.rows[1][index + 3] = `0${index + 1}/12/2026`;
+}
+assert.strictEqual(
+  context.processPayment('HV500', 12, 12).status,
+  'success',
+  'A later renewal must be allowed after attendance has changed since the previous payment.'
+);
+context.getSpreadsheet = paymentOriginalGetSpreadsheet;
+context.requireSheet_ = originalPaymentRequireSheet;
+
+let masterDataReadCount = 0;
+context.readStudents = () => {
+  masterDataReadCount++;
+  return [
+    { id: 'HV001', assistants: ['An'] },
+    { id: 'HV002', assistants: ['Bình'] }
+  ];
+};
 context.readInactive = () => [
   { id: 'HV003', assistants: ['An'] },
   { id: 'HV004', assistants: ['Bình'] }
 ];
-context.readTeachers = () => [];
+let teacherNames = ['An'];
+context.readTeachers = () => teacherNames.map(name => ({ name }));
 context.readConfig = () => ({ customLevels: [], trackerManager: '' });
 context.requireSheet_ = () => ({});
 const teacherData = context.getAllData({ name: 'An', role: 'teacher' });
 assert.deepStrictEqual(teacherData.data.map(student => student.id), ['HV001']);
 assert.deepStrictEqual(teacherData.inactive.map(student => student.id), ['HV003']);
+const directorData = context.getAllData({ name: 'Director', role: 'director' });
+assert.deepStrictEqual(
+  Array.from(directorData.data, student => student.id),
+  ['HV001', 'HV002'],
+  'Cached master data must still return the complete dataset to director sessions.'
+);
+assert.strictEqual(masterDataReadCount, 1, 'Concurrent-role reads should reuse the shared compressed dataset.');
+context.invalidateApiReadCaches_('updateAttendance');
+context.getAllData({ name: 'An', role: 'teacher' });
+assert.strictEqual(masterDataReadCount, 2, 'Student writes must invalidate the shared master-data cache.');
+assert.deepStrictEqual(Array.from(context.getCachedLoginTeacherNames_()), ['An']);
+teacherNames = ['An', 'Bình'];
+assert.deepStrictEqual(
+  Array.from(context.getCachedLoginTeacherNames_()),
+  ['An'],
+  'Login options should reuse the short-lived teacher-name cache.'
+);
+context.invalidateApiReadCaches_('addTeacher');
+assert.deepStrictEqual(Array.from(context.getCachedLoginTeacherNames_()), ['An', 'Bình']);
 
 const handleApiAction = context.handleApiAction;
 context.handleApiAction = () => ({ status: 'success', text: '</script>' });

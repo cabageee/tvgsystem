@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzONjump_UbV9LAc8HSdJpsswFIqDQrXLUCIloworrgLcTkhccAr2NSHNbwv3dxnBqV/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzoq0qRc59LslGV8aimb0zemFeUcBf50E-jybha6b4Gsy45Hig35ioX-e9P7JV0P7He/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -1732,15 +1732,32 @@
       try {
         const result = await apiCall('processPayment', {
           studentId,
-          packageSessions
+          packageSessions,
+          expectedCompletedCount: Number(student.completedSessions) || 0
         });
+        if (['PAYMENT_ALREADY_APPLIED', 'PAYMENT_DATA_STALE'].includes(result?.code)) {
+          closeModal('modal-payment');
+          const refreshed = await fetchDataFromGoogleSheet();
+          showToast(
+            result.code === 'PAYMENT_ALREADY_APPLIED'
+              ? refreshed
+                ? 'Lần gia hạn trước đã được ghi nhận; dữ liệu đã được cập nhật.'
+                : 'Lần gia hạn trước đã được ghi nhận. Chưa tải được dữ liệu mới; vui lòng bấm Làm mới.'
+              : refreshed
+                ? 'Dữ liệu học viên vừa được thay đổi; đã tải lại. Vui lòng kiểm tra trước khi gia hạn.'
+                : 'Dữ liệu học viên vừa được thay đổi nhưng chưa tải lại được; vui lòng bấm Làm mới.',
+            refreshed ? 'success' : 'error'
+          );
+          return;
+        }
         if (result?.status !== 'success') throw new Error(result?.message || 'Thanh toán thất bại');
 
-        student.sessions = result.sessions || Array(40).fill('');
-        student.feeStatus = 'Đã đóng';
+        student.sessions = Array.isArray(result.sessions) ? result.sessions : Array(40).fill('');
+        student.feeStatus = result.feeStatus || 'Đã đóng';
         recalculateCompletedSessions();
         saveAllDataToLocalStorage();
         closeModal('modal-payment');
+        updateAllViews(true);
         void refreshDataAfterMutation();
         showToast(`Đã thanh toán cho ${student.name}`);
       } catch (error) {
@@ -2623,6 +2640,7 @@
         if (result.feeStatus) {
           student.feeStatus = result.feeStatus;
           saveAllDataToLocalStorage();
+          updateAllViews(true);
         }
         void fetchScheduleData(true).then(() => {
           if (document.body.dataset.appPage === 'page-director-weekly-schedule') {

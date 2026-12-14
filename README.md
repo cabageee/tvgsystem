@@ -20,6 +20,7 @@
 ## Tính năng
 
 - Quản lý hồ sơ, lớp/cấp độ, trợ giảng và phân công học viên.
+- Mã HV mới bắt đầu theo số hồ sơ đang học; mã đã tồn tại trong hồ sơ nghỉ học hoặc Sheet điểm danh sẽ được bỏ qua để tránh trùng dữ liệu.
 - Điểm danh, xem tổng kết trong ngày, theo dõi học viên nghỉ học và trạng thái học phí.
 - Quản lý gói học, thanh toán và các thông tin liên quan đến buổi học.
 - Tracker theo dõi nhiệm vụ, tiến độ, yêu cầu hoàn thành và đơn nghỉ/tăng ca.
@@ -139,7 +140,7 @@ Không đổi tên sheet hoặc sửa thứ tự cột nếu chưa cập nhật 
 
 Đưa các tệp giao diện và tài nguyên cần thiết lên hosting tĩnh có HTTPS, ví dụ GitHub Pages hoặc hosting nội bộ hỗ trợ HTTPS. Sau khi triển khai, kiểm tra trang đăng nhập, các URL HTML riêng và kết nối Apps Script.
 
-PWA dùng `manifest.webmanifest`, icon và `service-worker.js`. Service worker cache giao diện để có thể mở lại một số trang sau khi đã tải chúng khi có mạng. **Cache này không lưu dữ liệu Google Sheets và không cung cấp chế độ ghi offline**; đăng nhập, đồng bộ và các chức năng gọi dịch vụ ngoài vẫn cần Internet.
+PWA dùng `manifest.webmanifest`, icon và `service-worker.js`. Service worker cache giao diện để có thể mở lại một số trang sau khi đã tải chúng khi có mạng. Tài nguyên tĩnh đã cache được ưu tiên dùng tại chỗ; các trang điều hướng vẫn thử lấy bản mới từ mạng trước. **Cache trình duyệt không lưu dữ liệu Google Sheets và không cung cấp chế độ ghi offline**; đăng nhập, đồng bộ và các chức năng gọi dịch vụ ngoài vẫn cần Internet.
 
 Khi thêm hoặc đổi tệp giao diện cần cache, cập nhật danh sách `APP_FILES` và `CACHE_NAME` trong `service-worker.js` để trình duyệt nhận bản mới. Sau khi deploy, nếu thiết bị vẫn hiển thị giao diện cũ, đóng/mở lại ứng dụng hoặc xoá cache/site data của website rồi tải lại.
 
@@ -171,7 +172,7 @@ Tracker sử dụng cùng Google Apps Script và Spreadsheet với ứng dụng 
 
 ### Cập nhật tức thời và đồng bộ
 
-Các thao tác ghi mới được thực hiện đồng bộ và tuần tự bằng `ScriptLock`; giao diện nhận kết quả ngay trong lần gọi API, không phải chờ time trigger hay gọi lặp API để kiểm tra trạng thái. Backend vẫn giữ sheet `ApiRequestQueue` và worker để xử lý các yêu cầu còn lại từ client cũ trong giai đoạn cập nhật. Việc lưu lại dữ liệu học viên sau các thay đổi được gom theo đợt và giới hạn tối đa một lần tải toàn bộ Sheet mỗi 15 giây; thao tác vẫn cần kết nối mạng cho tới khi được xác nhận.
+Các thao tác ghi mới được thực hiện đồng bộ và tuần tự bằng `ScriptLock`; giao diện nhận kết quả ngay trong lần gọi API, không phải chờ time trigger hay gọi lặp API để kiểm tra trạng thái. Backend vẫn giữ sheet `ApiRequestQueue` và worker để xử lý các yêu cầu còn lại từ client cũ trong giai đoạn cập nhật. Backend cache nén dữ liệu đọc chung tối đa 8 giây và xóa cache khi website ghi dữ liệu liên quan; nếu dữ liệu vượt giới hạn của cache, backend tự đọc trực tiếp từ Sheet. Vì vậy thay đổi được sửa trực tiếp trong Spreadsheet có thể mất tối đa 8 giây mới xuất hiện. Danh sách tên trợ giảng ở màn hình đăng nhập được cache 30 giây và xóa cache khi thêm/xóa trợ giảng qua website. Việc lưu lại dữ liệu học viên sau các thay đổi được gom theo đợt và giới hạn tối đa một lần tải toàn bộ Sheet mỗi 15 giây; thao tác vẫn cần kết nối mạng cho tới khi được xác nhận.
 
 ### Cập nhật Apps Script cho Tracker
 
