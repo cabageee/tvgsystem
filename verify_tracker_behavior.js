@@ -2136,6 +2136,11 @@ assert(trackerPage.includes('id="tracker-loading"')
   'Tracker must expose loading, synchronization and manual refresh states.');
 assert(trackerPage.includes('const TRACKER_REFRESH_INTERVAL_MS = 30000;'),
   'Tracker background refresh must use the optimized 30-second interval.');
+assert(trackerPage.includes("&& !['teacher', 'manager'].includes(globalRole)"),
+  'Manager sessions must be allowed through the local role gate for the manager Tracker.');
+assert(trackerPage.includes("role === 'manager' && task.status === 'IN_PROGRESS' && !personal")
+  && trackerPage.includes('id="tracker-completion-note-${escapeHtml(task.id)}"'),
+  'Managers assigned to a team task must have a result field before submitting completion.');
 assert(trackerPage.includes('TV_GLOBAL_TRACKER_PENDING_VIEW')
   && frontend.includes('TV_GLOBAL_TRACKER_PENDING_VIEW')
   && frontend.includes('window.location.replace(`executive-tracker.html?view=${encodeURIComponent(pendingView)}`)'),
