@@ -1190,24 +1190,43 @@
       }
       #screen-login > div > div:last-child { padding: 20px; }
       div[id^="modal-"] {
-        align-items: flex-end;
+        align-items: center;
         padding:
-          max(8px, env(safe-area-inset-top))
-          max(8px, env(safe-area-inset-right))
-          max(8px, env(safe-area-inset-bottom))
-          max(8px, env(safe-area-inset-left));
+          max(12px, env(safe-area-inset-top))
+          max(12px, env(safe-area-inset-right))
+          max(12px, env(safe-area-inset-bottom))
+          max(12px, env(safe-area-inset-left));
       }
-      #modal-teacher-student-details { align-items: center; }
-      #modal-birthday-notice { align-items: center; }
       div[id^="modal-"] > div {
         width: 100%;
         max-width: 40rem;
-        max-height: calc(100vh - 16px);
-        max-height: calc(100svh - 16px);
+        max-height: min(82vh, 680px);
+        max-height: min(82svh, 680px);
         border-radius: 18px;
       }
+      #modal-teacher-student-details > div {
+        width: 100%;
+        max-width: 40rem;
+        max-height: min(82vh, 680px);
+        max-height: min(82svh, 680px);
+      }
+      #modal-teacher-priority-students {
+        align-items: center;
+        padding:
+          max(12px, env(safe-area-inset-top))
+          max(12px, env(safe-area-inset-right))
+          max(12px, env(safe-area-inset-bottom))
+          max(12px, env(safe-area-inset-left));
+      }
+      #modal-teacher-priority-students > section {
+        width: 100%;
+        max-width: 40rem;
+        max-height: min(82vh, 680px);
+        max-height: min(82svh, 680px);
+      }
+      #teacher-priority-student-list { min-height: 0; }
       #modal-birthday-notice > div {
-        max-height: calc(100svh - 32px);
+        max-height: min(82svh, 680px);
         overflow-y: auto;
         overscroll-behavior: contain;
       }
@@ -3547,5 +3566,644 @@
 
       .assignment-quick-actions button {
         flex: 1 1 calc(50% - 8px);
+      }
+    }
+
+    /* Teacher attendance dashboard */
+    #page-teacher-attendance > div:first-child {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: clamp(18px, 2.4vw, 26px);
+      border: 1px solid rgba(255, 255, 255, .16);
+      background:
+        radial-gradient(ellipse at 92% 10%, rgba(245, 215, 149, .18), transparent 34%),
+        linear-gradient(120deg, #075e4b 0%, #08715a 58%, #0b765e 100%);
+      box-shadow: 0 12px 30px rgba(8, 92, 73, .16);
+    }
+    #page-teacher-attendance > div:first-child > div:first-child {
+      min-width: min(100%, 18rem);
+    }
+    #page-teacher-attendance > div:first-child h2 {
+      font-size: clamp(15px, 1.5vw, 18px);
+      letter-spacing: -.02em;
+    }
+    #page-teacher-attendance > div:first-child p {
+      max-width: 35rem;
+      line-height: 1.55;
+    }
+    #page-teacher-attendance .teacher-attendance-actions {
+      gap: 8px;
+    }
+    #page-teacher-attendance .teacher-attendance-action,
+    #page-teacher-attendance .teacher-attendance-count {
+      min-height: 42px;
+      padding: 9px 13px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.25;
+      transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease;
+    }
+    #page-teacher-attendance .teacher-attendance-action {
+      border: 1px solid rgba(255, 255, 255, .16);
+      text-decoration: none;
+    }
+    #page-teacher-attendance .teacher-attendance-action:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 5px 12px rgba(1, 44, 35, .18);
+    }
+    #page-teacher-attendance .teacher-attendance-actions > a:first-child,
+    #page-teacher-attendance #teacher-manager-assignment-link {
+      border-color: #f3cf75;
+      background: linear-gradient(135deg, #f8d77f, #f1bd4f);
+      box-shadow: 0 3px 8px rgba(46, 37, 10, .12);
+    }
+    #page-teacher-attendance .teacher-attendance-count {
+      border-color: rgba(255, 255, 255, .2);
+      background: rgba(3, 69, 54, .52);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+    }
+
+    #teacher-task-panel {
+      border-color: #e2e8ee !important;
+      box-shadow: 0 5px 18px rgba(37, 49, 66, .055) !important;
+    }
+    #teacher-task-panel > div:first-child {
+      padding: 18px 20px;
+      background: linear-gradient(180deg, #fff, #fcfcfd);
+    }
+    #teacher-task-heading {
+      color: #202b3a;
+      font-size: 15px;
+      letter-spacing: -.015em;
+    }
+    #teacher-task-panel > div:first-child p {
+      line-height: 1.5;
+    }
+    #teacher-task-panel > div:first-child button {
+      min-height: 40px;
+      padding: 9px 13px;
+      border: 1px solid #e6eaf0;
+      background: #f7f8fa;
+      color: #465368;
+    }
+    #teacher-task-toggle {
+      min-height: 44px;
+      border-top: 1px solid #f0f2f5;
+      background: #fbfcfd;
+    }
+    #teacher-task-toggle:hover {
+      background: #f5f7f9;
+    }
+    #teacher-task-status {
+      color: #5b6676;
+      font-weight: 650;
+    }
+    #teacher-task-chevron {
+      display: inline-flex;
+      width: 28px;
+      height: 28px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      background: #eef1f5;
+      color: #536071;
+      font-size: 17px;
+    }
+    #teacher-task-toggle[aria-expanded="true"] #teacher-task-chevron {
+      background: #f9ebed;
+      color: var(--brand);
+    }
+
+    #page-teacher-attendance .teacher-attendance-priorities > button {
+      position: relative;
+      min-height: 126px;
+      padding: 18px 20px;
+      overflow: hidden;
+      border-color: #e8eaf0;
+      box-shadow: var(--shadow-card);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button:first-child {
+      border-top: 3px solid #b63a45;
+      background: linear-gradient(135deg, #fff, #fffafa);
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button:last-child {
+      border-top: 3px solid #dfa62e;
+      background: linear-gradient(135deg, #fff, #fffdf6);
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button p:first-child {
+      color: #596579;
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button p:last-child {
+      font-size: 11px;
+    }
+    #page-teacher-attendance .teacher-attendance-priorities > button > span {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      font-size: 19px;
+    }
+    #page-teacher-attendance .teacher-attendance-search {
+      min-height: 58px;
+      padding: 8px 14px;
+      border-color: #e1e6ed;
+      box-shadow: 0 4px 14px rgba(37, 49, 66, .045);
+      transition: border-color .16s ease, box-shadow .16s ease;
+    }
+    #page-teacher-attendance .teacher-attendance-search:focus-within {
+      border-color: #b98289;
+      box-shadow: 0 0 0 4px rgba(134, 27, 40, .075), 0 4px 14px rgba(37, 49, 66, .045);
+    }
+    #page-teacher-attendance #teacher-search-input {
+      min-height: 40px;
+      font-size: 13px;
+    }
+    #page-teacher-attendance .teacher-attendance-search > span {
+      display: inline-flex;
+      width: 34px;
+      height: 34px;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border-radius: 10px;
+      background: #f9ebed;
+      color: var(--brand);
+    }
+
+    #page-teacher-attendance #teacher-cards-container > div {
+      min-width: 0;
+      padding: 17px;
+      border-color: #e2e7ed;
+      border-radius: 17px;
+      background: linear-gradient(155deg, #fff 0%, #fff 72%, #fdfcfc 100%);
+      box-shadow: 0 4px 15px rgba(37, 49, 66, .055);
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:first-child {
+      min-width: 0;
+      align-items: flex-start;
+      gap: 10px;
+      padding-bottom: 13px;
+      border-color: #edf0f3;
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:first-child > div:first-of-type {
+      min-width: 0;
+    }
+    #page-teacher-attendance #teacher-cards-container > div h3 {
+      color: #202b3a;
+      font-size: 14px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    #page-teacher-attendance #teacher-cards-container > div h3 + p {
+      margin-top: 3px;
+      color: #778294;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:first-child > div:last-child {
+      flex: 0 0 auto;
+    }
+    #page-teacher-attendance #teacher-cards-container .student-avatar-trigger {
+      width: 62px;
+      height: 62px;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+    }
+    #page-teacher-attendance #teacher-cards-container .student-avatar-trigger img {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 50%;
+      object-fit: cover;
+      object-position: center;
+    }
+    #page-teacher-attendance #teacher-cards-container .student-avatar-trigger:hover {
+      box-shadow: 0 0 0 4px rgba(134, 27, 40, .1);
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:nth-child(2) {
+      gap: 10px;
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:nth-child(2) > button:first-of-type {
+      min-height: 44px;
+      box-shadow: 0 3px 8px rgba(8, 92, 73, .14);
+    }
+    #page-teacher-attendance #teacher-cards-container > div > div:nth-child(2) > button:first-of-type:hover {
+      box-shadow: 0 5px 12px rgba(8, 92, 73, .2);
+    }
+    #page-teacher-attendance #teacher-cards-container .action-buttons--card {
+      gap: 7px;
+      padding-top: 2px;
+    }
+    #page-teacher-attendance #teacher-cards-container .action-buttons--card .action-button {
+      min-height: 38px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      font-size: 11px;
+    }
+
+    #modal-teacher-priority-students > section {
+      border-color: #e3e7ed;
+      box-shadow: 0 24px 70px rgba(20, 27, 39, .24);
+    }
+    #modal-teacher-priority-students > section > div:first-child {
+      background: linear-gradient(112deg, #5e1722, #812b38);
+    }
+    #modal-add-student #avatar-preview,
+    #modal-edit-student #edit-avatar-preview,
+    #modal-student-card #card-student-avatar {
+      display: block;
+      flex: 0 0 auto;
+      overflow: hidden;
+      border: 0;
+      border-radius: 50%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    @media (max-width: 639px) {
+      #page-teacher-attendance { gap: 14px; }
+      #page-teacher-attendance > div:first-child {
+        padding: 17px;
+        border-radius: 18px;
+      }
+      #page-teacher-attendance > div:first-child > div:first-child {
+        width: 100%;
+      }
+      #page-teacher-attendance .teacher-attendance-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #page-teacher-attendance .teacher-attendance-action,
+      #page-teacher-attendance .teacher-attendance-count {
+        min-height: 44px;
+        padding: 8px 9px;
+        font-size: 11px;
+      }
+      #teacher-task-panel > div:first-child {
+        padding: 16px;
+      }
+      #page-teacher-attendance .teacher-attendance-priorities > button {
+        min-height: 112px;
+        padding: 15px;
+      }
+      #page-teacher-attendance #teacher-cards-container > div {
+        padding: 15px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #page-teacher-attendance .teacher-attendance-action,
+      #page-teacher-attendance .teacher-attendance-priorities > button {
+        transition: none;
+      }
+    }
+
+    #app-container .student-avatar-trigger,
+    #app-container .master-mobile-avatar {
+      overflow: hidden;
+      border-radius: 50%;
+    }
+    #app-container .student-avatar-trigger img,
+    #app-container .master-mobile-avatar img,
+    #modal-add-student #avatar-preview,
+    #modal-edit-student #edit-avatar-preview,
+    #modal-student-card #card-student-avatar {
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    /* Director dashboard */
+    #page-admin-master {
+      gap: 20px;
+    }
+    #page-admin-master .page-heading {
+      align-items: flex-start;
+      padding: 19px 20px;
+      border: 1px solid #e1e6ed;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #fff 0%, #fbfcfe 100%);
+      box-shadow: 0 4px 16px rgba(37, 49, 66, .05);
+    }
+    #page-admin-master .page-heading::after {
+      bottom: 0;
+      left: 20px;
+      width: 52px;
+    }
+    #page-admin-master .page-heading h2 {
+      color: #202b3a;
+      font-size: clamp(1.35rem, 2vw, 1.75rem);
+      letter-spacing: -.04em;
+    }
+    #page-admin-master .page-heading .eyebrow {
+      margin-bottom: 7px;
+      color: #8c2833;
+      font-size: 10px;
+      letter-spacing: .14em;
+    }
+    #page-admin-master .page-heading p:not(.eyebrow) {
+      margin-top: 7px;
+      color: #687587;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    #page-admin-master .page-heading-actions {
+      gap: 9px;
+    }
+    #page-admin-master .page-heading-tracker {
+      min-height: 42px;
+      padding: 0 14px;
+      border-color: #711923;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #8f202d, #681722);
+      box-shadow: 0 3px 9px rgba(104, 23, 34, .18);
+      transition: transform .16s ease, box-shadow .16s ease;
+    }
+    #page-admin-master .page-heading-tracker:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 5px 13px rgba(104, 23, 34, .22);
+    }
+    #page-admin-master #admin-nav-buttons button {
+      min-height: 42px;
+      padding: 0 13px;
+      border-color: #e0e5ec;
+      border-radius: 11px;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(37, 49, 66, .055);
+      color: #465368;
+      font-size: 11px;
+    }
+    #page-admin-master #admin-nav-buttons button:hover {
+      transform: translateY(-1px);
+      border-color: #d3b5b9;
+      background: #fffafb;
+    }
+    #page-admin-master #admin-nav-buttons button[aria-current="page"] {
+      border-color: #8b2632;
+      background: linear-gradient(135deg, #8b2632, #691a25) !important;
+      color: #fff !important;
+      box-shadow: 0 3px 9px rgba(105, 26, 37, .18);
+    }
+
+    #page-admin-master .director-stat-grid > div {
+      position: relative;
+      min-height: 116px;
+      padding: 18px;
+      overflow: hidden;
+      border-color: #e3e7ed !important;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #fff, #fcfcfd);
+      box-shadow: inset 0 3px 0 #8b2632, var(--shadow-card);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    #page-admin-master .director-stat-grid > div:nth-child(2) {
+      box-shadow: inset 0 3px 0 #d9a342, var(--shadow-card);
+    }
+    #page-admin-master .director-stat-grid > div:nth-child(3) {
+      box-shadow: inset 0 3px 0 #c94d51, var(--shadow-card);
+    }
+    #page-admin-master .director-stat-grid > div:nth-child(4) {
+      box-shadow: inset 0 3px 0 #8190a3, var(--shadow-card);
+    }
+    #page-admin-master .director-stat-grid > div:hover {
+      transform: translateY(-2px);
+      border-color: #d8c6c9 !important;
+      box-shadow: var(--shadow-card-hover);
+    }
+    #page-admin-master .director-stat-grid > div p {
+      color: #667386;
+      font-size: 10px;
+      line-height: 1.45;
+    }
+    #page-admin-master .director-stat-grid > div h3 {
+      margin-top: 6px;
+      font-size: clamp(23px, 2.4vw, 30px);
+      line-height: 1;
+    }
+    #page-admin-master .director-stat-grid > div > div:last-child {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      font-size: 19px;
+    }
+
+    #page-admin-master .director-dashboard-toolbar {
+      align-items: stretch;
+      padding: 15px;
+      border-color: #e1e6ed;
+      border-radius: 17px;
+      background: #fff;
+      box-shadow: 0 4px 16px rgba(37, 49, 66, .05);
+    }
+    #page-admin-master .director-dashboard-toolbar > div:first-child {
+      grid-template-columns: minmax(220px, 1.45fr) repeat(2, minmax(150px, 1fr));
+      align-items: stretch;
+      gap: 9px;
+    }
+    #page-admin-master .director-dashboard-toolbar > div:first-child > div:first-child {
+      min-height: 44px;
+      border-color: #e0e5ec;
+      border-radius: 11px;
+      background: #f9fafb;
+      transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+    }
+    #page-admin-master .director-dashboard-toolbar > div:first-child > div:first-child:focus-within {
+      border-color: #b98289;
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(134, 27, 40, .08);
+    }
+    #page-admin-master #search-input {
+      min-height: 40px;
+      font-size: 12px;
+    }
+    #page-admin-master .director-dashboard-toolbar select {
+      min-height: 44px;
+      border-color: #e0e5ec;
+      border-radius: 11px;
+      background-color: #f9fafb;
+      font-size: 12px;
+    }
+    #page-admin-master .director-dashboard-toolbar > div:last-child {
+      align-content: center;
+      gap: 8px;
+    }
+    #page-admin-master .director-dashboard-toolbar > div:last-child > button {
+      min-height: 42px;
+      padding: 8px 12px;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      font-size: 11px;
+      line-height: 1.3;
+      box-shadow: 0 2px 6px rgba(37, 49, 66, .07);
+      transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+    }
+    #page-admin-master .director-dashboard-toolbar > div:last-child > button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(37, 49, 66, .12);
+    }
+
+    #page-admin-master .director-table-shell {
+      border-color: #e1e6ed;
+      border-radius: 16px;
+      box-shadow: 0 5px 18px rgba(37, 49, 66, .055);
+    }
+    #page-admin-master .director-table-shell table thead th {
+      padding: 11px 12px;
+      border-bottom: 1px solid #e3e7ed;
+      background: #f6f2f3;
+      color: #596173;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .035em;
+      white-space: nowrap;
+    }
+    #page-admin-master .director-table-shell table tbody td {
+      padding: 9px 12px;
+      border-bottom-color: #edf0f3;
+      color: #384354;
+      line-height: 1.45;
+    }
+    #page-admin-master .director-table-shell table tbody tr:nth-child(even) {
+      background: #fbfcfd;
+    }
+    #page-admin-master .director-table-shell table tbody tr:hover {
+      background: #fff7f6;
+    }
+    #page-admin-master .director-table-shell thead .sticky-col-1,
+    #page-admin-master .director-table-shell thead .sticky-col-2 {
+      background: #f6f2f3;
+    }
+    #page-admin-master #master-pagination-controls {
+      min-height: 56px;
+      padding: 10px 14px;
+      gap: 12px;
+      border-color: #e1e6ed;
+      border-radius: 15px;
+      background: #fff;
+      box-shadow: 0 3px 12px rgba(37, 49, 66, .045);
+    }
+    #page-admin-master #master-pagination-controls > span {
+      color: #667386;
+      line-height: 1.5;
+    }
+    #page-admin-master #master-pagination-controls button {
+      min-height: 38px;
+      padding: 7px 12px;
+      border: 1px solid #e1e6ed;
+      border-radius: 10px;
+      background: #f8f9fb;
+      color: #465368;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    #page-admin-master #master-pagination-controls button:not(:disabled):hover {
+      border-color: #d6bdc0;
+      background: #fff8f8;
+    }
+
+    @media (min-width: 640px) and (max-width: 1100px) {
+      #page-admin-master .page-heading {
+        align-items: flex-start;
+      }
+      #page-admin-master .director-dashboard-toolbar > div:first-child {
+        grid-template-columns: minmax(0, 1fr) repeat(2, minmax(140px, .7fr));
+      }
+    }
+
+    @media (max-width: 639px) {
+      #page-admin-master { gap: 14px; }
+      #page-admin-master .page-heading {
+        gap: 12px;
+        padding: 16px;
+        border-radius: 16px;
+      }
+      #page-admin-master .page-heading::after { left: 16px; }
+      #page-admin-master .page-heading-actions {
+        display: grid;
+        grid-template-columns: 1fr;
+        justify-content: stretch;
+        gap: 8px;
+      }
+      #page-admin-master .page-heading-tracker {
+        width: 100%;
+      }
+      #page-admin-master #admin-nav-buttons:not(.hidden) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-content: stretch;
+        gap: 7px;
+      }
+      #page-admin-master #admin-nav-buttons button {
+        min-width: 0;
+        min-height: 42px;
+        padding: 7px 8px;
+        white-space: normal;
+        text-align: center;
+      }
+      #page-admin-master .director-stat-grid {
+        gap: 10px;
+      }
+      #page-admin-master .director-stat-grid > div {
+        min-height: 100px;
+        gap: 8px;
+        padding: 14px 12px;
+      }
+      #page-admin-master .director-stat-grid > div p {
+        font-size: 9px;
+        letter-spacing: .035em;
+      }
+      #page-admin-master .director-stat-grid > div > div:last-child {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+        font-size: 16px;
+      }
+      #page-admin-master .director-dashboard-toolbar {
+        gap: 11px;
+        padding: 12px;
+      }
+      #page-admin-master .director-dashboard-toolbar > div:first-child {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      #page-admin-master .director-dashboard-toolbar > div:first-child > div:first-child {
+        grid-column: 1 / -1;
+      }
+      #page-admin-master .director-dashboard-toolbar > div:last-child {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 8px;
+      }
+      #page-admin-master .director-dashboard-toolbar > div:last-child > button {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px;
+        white-space: normal;
+        text-align: center;
+      }
+      #page-admin-master #master-pagination-controls {
+        padding: 12px;
+        gap: 10px;
+      }
+      #page-admin-master #master-pagination-controls > span {
+        text-align: center;
+      }
+      #page-admin-master #master-mobile-cards {
+        gap: 11px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #page-admin-master .director-stat-grid > div,
+      #page-admin-master .page-heading-tracker,
+      #page-admin-master .director-dashboard-toolbar > div:last-child > button {
+        transition: none;
       }
     }
