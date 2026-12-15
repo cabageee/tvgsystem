@@ -1719,7 +1719,7 @@ function scheduleAttendanceDateMatches_(value, lessonDate) {
   const target = String(lessonDate || '').slice(0, 10);
   if (!target) return false;
   if (value instanceof Date) return formatDate(value) === target;
-  const text = String(value || '').trim();
+  const text = parseSessionEntry_(value).date;
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10) === target;
   const match = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/.exec(text);
   if (!match) return false;
@@ -1762,7 +1762,7 @@ function scheduleGet_(token) {
     const studentId = String(row[0] || '').trim();
     if (!studentId) return;
     attendanceByStudent.set(studentId, row.slice(3, 43).map(value =>
-      value instanceof Date ? formatDate(value) : String(value || '')
+      value instanceof Date ? formatDate(value) : parseSessionEntry_(value).date
     ));
   });
   const today = formatDate(new Date());

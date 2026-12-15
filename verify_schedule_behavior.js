@@ -239,6 +239,102 @@ function verifyCreatingMakeupLesson() {
   assert.strictEqual(notifications.length, 1);
 }
 
+function verifyAttendanceSyncAndAutomaticAbsence() {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterdayDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const yesterday = yesterdayDate.toISOString().slice(0, 10);
+  const sessionNoteSeparator = '\n[GHI CHÚ]\n';
+  const parseSessionEntry = compileBackendFunction('parseSessionEntry_', {
+    SESSION_NOTE_SEPARATOR_: sessionNoteSeparator
+  });
+  const dateMatches = compileBackendFunction('scheduleAttendanceDateMatches_', {
+    formatDate: date => date.toISOString().slice(0, 10),
+    parseSessionEntry_: parseSessionEntry
+  });
+  const attendanceEntry = `${yesterday}${sessionNoteSeparator}Điểm danh buổi học`;
+  assert(
+    dateMatches(attendanceEntry, yesterday),
+    'Attendance dates with a saved note must still match the scheduled lesson.'
+  );
+
+  const scheduleUpdateRecordCalls = [];
+  const syncAttendance = compileBackendFunction('scheduleSyncAttendanceFromMaster_', {
+    scheduleEventRows_: () => [{
+      id: 'attendance-event',
+      studentId: 'student-1',
+      lessonDate: yesterday,
+      status: 'SCHEDULED'
+    }],
+    scheduleAttendanceDateMatches_: dateMatches,
+    scheduleUpdateRecordForStudent_: (...args) => scheduleUpdateRecordCalls.push(args)
+  });
+  syncAttendance('student-1', attendanceEntry, { role: 'director' });
+  assert.strictEqual(scheduleUpdateRecordCalls.length, 1);
+  assert.strictEqual(scheduleUpdateRecordCalls[0][2].Status, 'PRESENT');
+
+  const studentRows = [
+    ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
+    ['student-1', 'Student', '', '', 'L1', '', '', '', '', '', '', '', '']
+  ];
+  const attendanceRows = [
+    ['ID', 'Name', 'Registration Date', 'Session 1'],
+    ['student-1', 'Student', '', '']
+  ];
+  const createScheduleGet = event => compileBackendFunction('scheduleGet_', {
+    trackerActor_: () => ({ role: 'director', name: 'Director' }),
+    requireSheet_: () => ({ getDataRange: () => ({ getValues: () => studentRows }) }),
+    ensureStudentScheduleColumn_: () => 14,
+    TAB: { STUDENTS: 'Students', ATTENDANCE: 'Attendance' },
+    scheduleActorCanManageStudent_: () => true,
+    splitAssistants: () => [],
+    scheduleStoreRead_: () => [],
+    getSpreadsheet: () => ({
+      getSheetByName: () => ({ getDataRange: () => ({ getValues: () => attendanceRows }) })
+    }),
+    scheduleEventRows_: () => [event],
+    formatDate: () => today,
+    parseSessionEntry_: parseSessionEntry,
+    scheduleAttendanceDateMatches_: dateMatches,
+    scheduleVietnameseDay_: () => 'Thứ 2',
+    scheduleGroupEvents_: events => events
+  });
+
+  const yesterdaySchedule = createScheduleGet({
+    id: 'scheduled-event',
+    studentId: 'student-1',
+    lessonDate: yesterday,
+    startTime: '10:00',
+    endTime: '11:00',
+    status: 'SCHEDULED'
+  });
+  assert.strictEqual(
+    yesterdaySchedule('director-token').schedule[0].status,
+    'ABSENT',
+    'An unmarked scheduled lesson must be absent starting the next day.'
+  );
+  attendanceRows[1][3] = attendanceEntry;
+  assert.strictEqual(
+    yesterdaySchedule('director-token').schedule[0].status,
+    'PRESENT',
+    'A master attendance entry must override the automatic absence.'
+  );
+
+  attendanceRows[1][3] = '';
+  const todaySchedule = createScheduleGet({
+    id: 'today-event',
+    studentId: 'student-1',
+    lessonDate: today,
+    startTime: '10:00',
+    endTime: '11:00',
+    status: 'SCHEDULED'
+  });
+  assert.strictEqual(
+    todaySchedule('director-token').schedule[0].status,
+    'SCHEDULED',
+    'A lesson must not be marked absent on its scheduled day.'
+  );
+}
+
 function verifySkippingRecurringOccurrence() {
   const writtenValues = new Map();
   const appendedRecords = [];
@@ -462,6 +558,7 @@ async function verifyForcedRefreshAndRequestOrdering() {
 
 verifyEditingOneScheduledLesson();
 verifyEndingRecurringSchedule();
+verifyAttendanceSyncAndAutomaticAbsence();
 verifyDeletingOneScheduledLesson();
 verifyCreatingMakeupLesson();
 verifySkippingRecurringOccurrence();
