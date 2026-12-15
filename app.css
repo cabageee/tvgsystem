@@ -2963,18 +2963,74 @@
     #weekly-schedule-class-roster li {
       align-items: flex-start;
     }
+    .weekly-class-counts {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .weekly-class-stat {
+      display: flex;
+      min-width: 0;
+      min-height: 58px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 9px 11px;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .weekly-class-stat strong {
+      color: #334155;
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .weekly-class-stat--present {
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+      color: #15803d;
+    }
+    .weekly-class-stat--present strong { color: #166534; }
+    .weekly-class-stat--absent {
+      border-color: #fecaca;
+      background: #fff7f7;
+      color: #b91c1c;
+    }
+    .weekly-class-stat--absent strong { color: #991b1b; }
     #weekly-schedule-class-roster [data-schedule-attendance],
     #weekly-schedule-class-roster [data-edit-student-schedule] {
       min-height: 34px;
       padding: 7px 9px;
     }
     @media (max-width: 639px) {
+      #weekly-schedule-grid {
+        grid-template-columns: minmax(0, 1fr);
+        min-width: 0;
+      }
+      #page-director-weekly-schedule > .overflow-x-auto {
+        overflow-x: visible;
+      }
       #weekly-schedule-grid > section {
         min-height: 220px;
       }
       #weekly-schedule-class-roster li {
         padding: 12px;
       }
+      .weekly-class-counts { gap: 6px; }
+      .weekly-class-stat {
+        min-height: 54px;
+        flex-direction: column-reverse;
+        justify-content: center;
+        gap: 4px;
+        padding: 7px 4px;
+        text-align: center;
+        font-size: 10px;
+      }
+      .weekly-class-stat strong { font-size: 17px; }
       #weekly-schedule-class-roster [data-schedule-attendance],
       #weekly-schedule-class-roster [data-edit-student-schedule] {
         flex: 1 1 88px;

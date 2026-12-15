@@ -62,9 +62,14 @@ assert(
     && weeklySchedulePage.includes('id="weekly-schedule-class-modal"')
     && weeklySchedulePage.includes('overflow-x-auto pb-2')
     && weeklySchedulePage.includes('aria-label="Tìm học viên hoặc trợ giảng"')
+    && weeklySchedulePage.includes('id="weekly-schedule-class-counts"')
+    && sharedStyles.includes('grid-template-columns: minmax(0, 1fr)')
+    && sharedStyles.includes('#page-director-weekly-schedule > .overflow-x-auto')
     && sharedScript.includes('function renderDirectorWeeklySchedule()')
     && sharedScript.includes('function renderWeeklyScheduleClassDetails(item)')
-    && sharedScript.includes('Có mặt ${presentCount}')
+    && sharedScript.includes('weekly-class-stat weekly-class-stat--present')
+    && sharedScript.includes('weekly-class-stat weekly-class-stat--absent')
+    && sharedScript.includes('<span>Có mặt</span>')
     && sharedScript.includes('data-open-weekly-schedule-class'),
   'The weekly schedule page must render a responsive, readable grid with accessible student details.'
 );

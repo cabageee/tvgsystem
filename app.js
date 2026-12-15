@@ -2673,17 +2673,24 @@
       if (!student || !Number.isInteger(sessionIdx) || sessionIdx < 0 || sessionIdx >= 40) return;
 
       const entry = parseSessionEntry(student.sessions?.[sessionIdx]);
+      const canEditAttendanceDate = ['director', 'manager'].includes(currentUserRole);
       activeSessionEditor = { studentIdx, sessionIdx };
       document.getElementById('session-editor-student').textContent = student.name || student.id || 'Học viên';
       document.getElementById('session-editor-session').textContent = `Buổi ${sessionIdx + 1} · ${getStudentClassLabel(student)}`;
       setSessionEditorDateInput(entry.date);
       document.getElementById('session-editor-note').value = entry.note;
       ['session-editor-day', 'session-editor-month'].forEach(id => {
-        document.getElementById(id).disabled = false;
+        document.getElementById(id).disabled = !canEditAttendanceDate;
       });
       document.getElementById('session-editor-note').disabled = false;
       const editorTitle = document.querySelector('#modal-session-editor h3');
-      if (editorTitle) editorTitle.textContent = 'Chỉnh sửa buổi học';
+      if (editorTitle) editorTitle.textContent = canEditAttendanceDate
+        ? 'Chỉnh sửa buổi học'
+        : 'Chỉnh sửa ghi chú buổi học';
+      const dateLabel = document.querySelector('label[for="session-editor-day"]');
+      if (dateLabel) dateLabel.textContent = canEditAttendanceDate
+        ? 'Ngày điểm danh'
+        : 'Ngày điểm danh (chỉ xem)';
       const saveButton = document.getElementById('session-editor-save');
       saveButton.hidden = false;
       saveButton.textContent = 'Lưu thay đổi';
@@ -2698,14 +2705,17 @@
       if (!activeSessionEditor) return;
 
       const dateInput = document.getElementById('session-editor-date');
-      const dateValue = dateInput.value.trim();
       const errorMessage = document.getElementById('session-editor-error');
 
       const { studentIdx, sessionIdx } = activeSessionEditor;
       const student = studentsData[studentIdx];
       if (!student) return;
       const existingEntry = parseSessionEntry(student.sessions?.[sessionIdx]);
-      const normalizedDate = normalizeAttendanceDate(dateValue);
+      const canEditAttendanceDate = ['director', 'manager'].includes(currentUserRole);
+      const dateValue = canEditAttendanceDate ? dateInput.value.trim() : existingEntry.date;
+      const normalizedDate = canEditAttendanceDate
+        ? normalizeAttendanceDate(dateValue)
+        : dateValue;
       if (dateValue && !normalizedDate) {
         errorMessage.textContent = 'Ngày không hợp lệ. Nhập theo định dạng dd/mm.';
         errorMessage.classList.remove('hidden');
@@ -3666,8 +3676,19 @@
         `Lớp ${item.startTime}–${item.endTime}`;
       document.getElementById('weekly-schedule-class-subtitle').textContent =
         `${displayScheduleWeekDate(classDate)} · Trợ giảng: ${item.teacher || 'Chưa phân công'}`;
-      document.getElementById('weekly-schedule-class-counts').textContent =
-        `${students.length} học viên · Đã điểm danh ${presentCount} · Vắng ${absentCount}`;
+      document.getElementById('weekly-schedule-class-counts').innerHTML = `
+        <div class="weekly-class-stat">
+          <span>Sĩ số</span>
+          <strong>${students.length}</strong>
+        </div>
+        <div class="weekly-class-stat weekly-class-stat--present">
+          <span>Có mặt</span>
+          <strong>${presentCount}</strong>
+        </div>
+        <div class="weekly-class-stat weekly-class-stat--absent">
+          <span>Vắng</span>
+          <strong>${absentCount}</strong>
+        </div>`;
       const canMarkAttendance = item.date <= currentLocalDayKey();
       document.getElementById('weekly-schedule-class-roster').innerHTML = students.map(student => {
         const status = String(student.status || 'SCHEDULED').toUpperCase();

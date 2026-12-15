@@ -310,6 +310,12 @@ assert.match(indexHtml, /id="session-editor-day"[^>]*maxlength="2"/);
 assert.match(indexHtml, /<span aria-hidden="true"[^>]*>\/<\/span>/, 'The attendance date separator must be present before entering digits.');
 assert.match(indexHtml, /id="session-editor-month"[^>]*maxlength="2"/);
 assert.match(indexHtml, /id="session-editor-date" type="hidden"/);
+assert(
+  appJs.includes("const canEditAttendanceDate = ['director', 'manager'].includes(currentUserRole);")
+    && appJs.includes("document.getElementById(id).disabled = !canEditAttendanceDate;")
+    && appJs.includes("const dateValue = canEditAttendanceDate ? dateInput.value.trim() : existingEntry.date;"),
+  'Only directors and managers may edit attendance dates in the session details editor.'
+);
 const studentDatePages = [
   ['index.html', indexHtml],
   ...['profiles.html', 'assignments.html', 'attendance.html', 'daily-summary.html',
