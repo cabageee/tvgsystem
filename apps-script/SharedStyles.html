@@ -549,7 +549,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     }
     #app-container button:active { transform: translateY(1px); }
     #app-container main .table-responsive {
-      border-radius: 14px;
+      border-radius: 12px;
       scrollbar-color: #aeb7c3 #f1f3f6;
     }
     #app-container table { color: #344054; }
@@ -2122,7 +2122,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       display: -webkit-box;
       overflow: hidden;
       -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 1;
       line-height: 1.35;
       overflow-wrap: anywhere;
     }
@@ -2329,7 +2329,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       }
       #page-director-list .table-responsive {
         overflow: visible;
-        padding: 10px;
+        padding: 8px;
         border: 0;
         background: transparent;
         box-shadow: none;
@@ -2934,25 +2934,78 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     }
 
     /* Weekly schedule: stable, readable grid on every screen size. */
+    body[data-app-page="page-director-weekly-schedule"] {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
+    body[data-app-page="page-director-weekly-schedule"] #app-container {
+      height: 100vh;
+      height: 100dvh;
+      min-height: 0;
+      overflow: hidden;
+    }
+    body[data-app-page="page-director-weekly-schedule"] #app-container > header {
+      flex: 0 0 auto;
+    }
+    body[data-app-page="page-director-weekly-schedule"] .weekly-schedule-main {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+      padding-top: 12px !important;
+      padding-bottom: 12px !important;
+    }
+    #page-director-weekly-schedule:not(.hidden) {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 auto;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+    #page-director-weekly-schedule > :not([hidden]) ~ :not([hidden]) {
+      margin-top: 0;
+    }
+    #page-director-weekly-schedule > .overflow-x-auto {
+      min-height: 0;
+      flex: 1 1 0;
+      overflow: auto;
+      padding-bottom: 0;
+    }
     #weekly-schedule-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(168px, 1fr));
+      grid-template-rows: minmax(0, 1fr);
       gap: 12px;
       width: 100%;
       min-width: 1236px;
+      height: 100%;
+      min-height: 0;
       align-items: stretch;
       isolation: isolate;
     }
     .weekly-schedule-main {
       max-width: 1600px;
     }
+    .weekly-schedule-mobile-days {
+      display: none;
+    }
     #weekly-schedule-grid > section {
       min-width: 0;
-      min-height: 280px;
+      height: 100%;
+      min-height: 0;
       border-radius: 14px;
     }
     #weekly-schedule-grid [data-day-classes] {
       min-width: 0;
+      min-height: 0;
+      flex: 1 1 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
     }
     #weekly-schedule-grid [data-open-weekly-schedule-class] {
       width: 100%;
@@ -2966,18 +3019,176 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     #weekly-schedule-class-roster li {
       align-items: flex-start;
     }
+    .weekly-class-counts {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .weekly-class-stat {
+      display: flex;
+      min-width: 0;
+      min-height: 58px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 9px 11px;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .weekly-class-stat strong {
+      color: #334155;
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .weekly-class-stat--present {
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+      color: #15803d;
+    }
+    .weekly-class-stat--present strong { color: #166534; }
+    .weekly-class-stat--absent {
+      border-color: #fecaca;
+      background: #fff7f7;
+      color: #b91c1c;
+    }
+    .weekly-class-stat--absent strong { color: #991b1b; }
     #weekly-schedule-class-roster [data-schedule-attendance],
     #weekly-schedule-class-roster [data-edit-student-schedule] {
       min-height: 34px;
       padding: 7px 9px;
     }
     @media (max-width: 639px) {
-      #weekly-schedule-grid > section {
-        min-height: 220px;
+      .weekly-schedule-mobile-days {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        flex: 0 0 auto;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid #e2e5ea;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(37, 49, 66, .045);
+      }
+      .weekly-mobile-day-button {
+        display: flex;
+        min-width: 0;
+        min-height: 46px;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        color: #647084;
+        background: transparent;
+      }
+      .weekly-mobile-day-button span {
+        font-size: 9px;
+        font-weight: 750;
+        line-height: 1.1;
+      }
+      .weekly-mobile-day-button strong {
+        font-size: 13px;
+        font-weight: 850;
+        line-height: 1.1;
+      }
+      .weekly-mobile-day-button[aria-pressed="true"] {
+        border-color: #74161d;
+        color: #fff;
+        background: #74161d;
+        box-shadow: 0 2px 5px rgba(93, 19, 28, .18);
+      }
+      #weekly-schedule-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        min-width: 0;
+        height: 100%;
+      }
+      #page-director-weekly-schedule > .overflow-x-auto {
+        overflow: hidden;
+      }
+      #weekly-schedule-grid > section:not([data-selected-day="true"]) {
+        display: none;
+      }
+      #weekly-schedule-grid > section[data-selected-day="true"] {
+        height: 100%;
+        min-height: 0;
+      }
+      #weekly-schedule-grid [data-day-classes] {
+        flex: 1 1 0;
+        overflow-y: auto;
+      }
+      body[data-app-page="page-director-weekly-schedule"] #app-container > header > div {
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .weekly-brand {
+        flex: 1 1 0;
+        gap: 7px;
+      }
+      .weekly-brand-logo {
+        width: 36px;
+        height: 36px;
+        flex-basis: 36px;
+      }
+      .weekly-brand strong { font-size: 12px; }
+      #app-container header nav {
+        flex-wrap: nowrap;
+        gap: 5px;
+      }
+      #app-container header nav button {
+        padding: 7px 8px;
+        font-size: 10px;
+        white-space: nowrap;
+      }
+      .weekly-schedule-main {
+        padding-right: 10px !important;
+        padding-left: 10px !important;
+      }
+      .weekly-toolbar {
+        padding: 10px !important;
+      }
+      .weekly-toolbar > div:first-child > div:first-child > p:last-child {
+        display: none;
+      }
+      .weekly-toolbar h1 {
+        margin-top: 2px !important;
+        font-size: 18px;
+      }
+      .weekly-toolbar > div:first-child {
+        gap: 8px !important;
+      }
+      .weekly-toolbar > div:last-child {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+        gap: 6px;
+        margin-top: 8px !important;
+      }
+      #weekly-schedule-range,
+      #weekly-schedule-search {
+        min-height: 36px;
+        padding: 7px 8px;
+        font-size: 10px;
       }
       #weekly-schedule-class-roster li {
         padding: 12px;
       }
+      .weekly-class-counts { gap: 6px; }
+      .weekly-class-stat {
+        min-height: 54px;
+        flex-direction: column-reverse;
+        justify-content: center;
+        gap: 4px;
+        padding: 7px 4px;
+        text-align: center;
+        font-size: 10px;
+      }
+      .weekly-class-stat strong { font-size: 17px; }
       #weekly-schedule-class-roster [data-schedule-attendance],
       #weekly-schedule-class-roster [data-edit-student-schedule] {
         flex: 1 1 88px;
@@ -3017,6 +3228,14 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       border-radius: 16px !important;
       box-shadow: 0 6px 18px rgba(45, 51, 58, .055) !important;
       background: #fff !important;
+      flex: 0 0 auto;
+      padding: 12px 14px !important;
+    }
+    .weekly-toolbar > div:first-child {
+      gap: 10px !important;
+    }
+    .weekly-toolbar > div:last-child {
+      margin-top: 10px !important;
     }
     #weekly-schedule-range {
       border-color: #e7dcc8 !important;
@@ -3054,10 +3273,10 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       box-shadow: 0 6px 16px rgba(93, 49, 48, .09) !important;
     }
     .weekly-day-header {
-      height: 72px;
-      min-height: 72px;
-      margin: 8px 8px 0;
-      padding: 9px 8px;
+      height: 62px;
+      min-height: 62px;
+      margin: 7px 7px 0;
+      padding: 7px 8px;
       border-radius: 10px;
       overflow: hidden;
       display: flex !important;
@@ -3098,7 +3317,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     .weekly-day-today {
       display: inline-flex;
       max-width: 100%;
-      margin-top: 6px;
+      margin-top: 4px;
       padding: 3px 8px;
       border: 1px solid rgba(255, 228, 174, .7);
       border-radius: 999px;
@@ -3111,9 +3330,9 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     }
     .weekly-day-date {
       display: inline-flex;
-      min-width: 46px;
-      min-height: 46px;
-      flex: 0 0 46px !important;
+      min-width: 40px;
+      min-height: 40px;
+      flex: 0 0 40px !important;
       align-items: center;
       justify-content: center;
       border: 1px solid rgba(255, 224, 166, .8);
@@ -3125,7 +3344,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       box-shadow: 0 4px 10px rgba(54, 14, 18, .16);
     }
     .weekly-day-summary {
-      min-height: 34px;
+      min-height: 31px;
       border-bottom: 1px solid #edf0f3;
       background: #fafbfc;
       color: #7d8794;
@@ -3138,7 +3357,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       font-size: 10px;
     }
     .weekly-empty-state {
-      min-height: 128px;
+      min-height: 104px;
       flex-direction: column;
       gap: 8px;
       border: 1px dashed #dde2e7;
@@ -3154,7 +3373,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       transform: rotate(45deg);
     }
     #weekly-schedule-grid [data-open-weekly-schedule-class] {
-      min-height: 142px;
+      min-height: 0;
       border: 1px solid #e0e4e8;
       border-left: 3px solid #74161d;
       border-radius: 12px;
@@ -3199,8 +3418,8 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       white-space: nowrap;
     }
     .weekly-class-teacher {
-      margin-top: 6px;
-      min-height: 30px;
+      margin-top: 4px;
+      min-height: 0;
       white-space: normal;
       overflow: hidden;
       display: -webkit-box;
@@ -3212,7 +3431,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     }
     .weekly-class-card > div:last-of-type {
       gap: 4px;
-      margin-top: 8px;
+      margin-top: 6px;
       display: flex;
       flex-wrap: nowrap;
     }

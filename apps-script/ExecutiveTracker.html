@@ -1742,6 +1742,7 @@
             ${task.progressReport ? `<div class="teacher-task-note task-report-text"><strong>Tiến độ:</strong> ${escapeHtml(task.progressReport)}</div>` : ''}
             ${task.blocker ? `<div class="teacher-task-note task-report-text"><strong>Vấn đề cần hỗ trợ:</strong> ${escapeHtml(task.blocker)}</div>` : ''}
             ${task.reviewNote ? `<div class="teacher-task-note">Phản hồi: ${escapeHtml(task.reviewNote)}</div>` : ''}
+            ${role === 'manager' && task.status === 'IN_PROGRESS' && !personal ? `<div class="task-action-guidance"><strong>Phân biệt hai thao tác:</strong> “Báo cáo tiến độ / khó khăn” chỉ cập nhật tình hình, không xác nhận hoàn thành. “Gửi kết quả hoàn thành” chỉ dùng khi công việc đã hoàn tất.</div><div class="field"><label for="tracker-completion-note-${escapeHtml(task.id)}">Kết quả đã hoàn thành <b aria-hidden="true">*</b></label><textarea id="tracker-completion-note-${escapeHtml(task.id)}" maxlength="2000" placeholder="Chỉ ghi kết quả cuối cùng khi công việc đã hoàn tất...">${escapeHtml(task.completionSubmissions?.[session.actor.name]?.note || '')}</textarea></div>` : ''}
             <div>${taskActionMarkup(task)}</div>
           </article>`;
         }).join('') : '<div class="empty-state"><strong>Chưa có nhiệm vụ được giao cho bạn</strong>Nhiệm vụ được giao trực tiếp sẽ xuất hiện tại đây.</div>';
@@ -2486,7 +2487,7 @@
       } else if (entryMode === 'director' && globalRole !== 'director') {
         sessionStorage.setItem('TV_GLOBAL_TRACKER_PENDING_VIEW', 'director');
         window.location.replace('?page=index');
-      } else if ((entryMode === 'teacher' || entryMode === 'manager') && globalRole !== 'teacher') {
+      } else if ((entryMode === 'teacher' || entryMode === 'manager') && !['teacher', 'manager'].includes(globalRole)) {
         sessionStorage.setItem('TV_GLOBAL_TRACKER_PENDING_VIEW', entryMode);
         window.location.replace('?page=index');
       } else if (!token) {

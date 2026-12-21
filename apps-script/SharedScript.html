@@ -433,6 +433,7 @@
     let activeWeeklyScheduleClassKey = '';
     let weeklyScheduleClassTrigger = null;
     let directorWeekStart = new Date();
+    let weeklyScheduleSelectedDayOffset = null;
     const NOTIFICATION_HISTORY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY';
     const NOTIFICATION_HISTORY_READ_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_READ';
     const NOTIFICATION_HISTORY_DAY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_DAY';
@@ -2674,17 +2675,24 @@
       if (!student || !Number.isInteger(sessionIdx) || sessionIdx < 0 || sessionIdx >= 40) return;
 
       const entry = parseSessionEntry(student.sessions?.[sessionIdx]);
+      const canEditAttendanceDate = ['director', 'manager'].includes(currentUserRole);
       activeSessionEditor = { studentIdx, sessionIdx };
       document.getElementById('session-editor-student').textContent = student.name || student.id || 'Học viên';
       document.getElementById('session-editor-session').textContent = `Buổi ${sessionIdx + 1} · ${getStudentClassLabel(student)}`;
       setSessionEditorDateInput(entry.date);
       document.getElementById('session-editor-note').value = entry.note;
       ['session-editor-day', 'session-editor-month'].forEach(id => {
-        document.getElementById(id).disabled = false;
+        document.getElementById(id).disabled = !canEditAttendanceDate;
       });
       document.getElementById('session-editor-note').disabled = false;
       const editorTitle = document.querySelector('#modal-session-editor h3');
-      if (editorTitle) editorTitle.textContent = 'Chỉnh sửa buổi học';
+      if (editorTitle) editorTitle.textContent = canEditAttendanceDate
+        ? 'Chỉnh sửa buổi học'
+        : 'Chỉnh sửa ghi chú buổi học';
+      const dateLabel = document.querySelector('label[for="session-editor-day"]');
+      if (dateLabel) dateLabel.textContent = canEditAttendanceDate
+        ? 'Ngày điểm danh'
+        : 'Ngày điểm danh (chỉ xem)';
       const saveButton = document.getElementById('session-editor-save');
       saveButton.hidden = false;
       saveButton.textContent = 'Lưu thay đổi';
@@ -2699,14 +2707,17 @@
       if (!activeSessionEditor) return;
 
       const dateInput = document.getElementById('session-editor-date');
-      const dateValue = dateInput.value.trim();
       const errorMessage = document.getElementById('session-editor-error');
 
       const { studentIdx, sessionIdx } = activeSessionEditor;
       const student = studentsData[studentIdx];
       if (!student) return;
       const existingEntry = parseSessionEntry(student.sessions?.[sessionIdx]);
-      const normalizedDate = normalizeAttendanceDate(dateValue);
+      const canEditAttendanceDate = ['director', 'manager'].includes(currentUserRole);
+      const dateValue = canEditAttendanceDate ? dateInput.value.trim() : existingEntry.date;
+      const normalizedDate = canEditAttendanceDate
+        ? normalizeAttendanceDate(dateValue)
+        : dateValue;
       if (dateValue && !normalizedDate) {
         errorMessage.textContent = 'Ngày không hợp lệ. Nhập theo định dạng dd/mm.';
         errorMessage.classList.remove('hidden');
@@ -3484,7 +3495,11 @@
     function renderDirectorWeeklySchedule() {
       const grid = document.getElementById('weekly-schedule-grid');
       if (!grid) return;
+      const mobileDays = document.getElementById('weekly-schedule-mobile-days');
       const weekStart = getDirectorWeekStart();
+      if (weeklyScheduleSelectedDayOffset === null) {
+        weeklyScheduleSelectedDayOffset = (new Date().getDay() + 6) % 7;
+      }
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekEnd.getDate() + 6);
       document.getElementById('weekly-schedule-range').textContent =
@@ -3508,6 +3523,7 @@
         classesByDate.get(eventDate).push(item);
       });
       grid.replaceChildren();
+      if (mobileDays) mobileDays.replaceChildren();
 
       for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
         const date = new Date(weekStart);
@@ -3521,8 +3537,11 @@
         const studentCount = classes.reduce((total, item) => total + item.students.length, 0);
         totalClasses += classes.length;
         totalStudents += studentCount;
+        const isSelectedDay = dayOffset === weeklyScheduleSelectedDayOffset;
         const card = document.createElement('section');
         const isToday = dateKey === currentLocalDayKey();
+        card.id = `weekly-schedule-day-${dayOffset}`;
+        card.dataset.selectedDay = String(isSelectedDay);
         card.className = `weekly-day-card flex min-h-[250px] flex-col overflow-hidden rounded-2xl border ${
           isToday ? 'weekly-day-card--today border-amber-300 bg-white shadow-md' : 'border-slate-200 bg-white shadow-sm'
         }`;
@@ -3540,6 +3559,18 @@
             <strong>${studentCount} học viên</strong>
           </div>
           <div class="flex-1 space-y-2.5 p-2.5" data-day-classes></div>`;
+        if (mobileDays) {
+          const shortDayLabel = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][dayOffset];
+          const dayButton = document.createElement('button');
+          dayButton.type = 'button';
+          dayButton.className = 'weekly-mobile-day-button';
+          dayButton.dataset.weeklyScheduleDay = String(dayOffset);
+          dayButton.setAttribute('aria-pressed', String(isSelectedDay));
+          dayButton.setAttribute('aria-controls', card.id);
+          dayButton.setAttribute('aria-label', `${dayLabel}, ${dateLabel}, ${classes.length} lớp`);
+          dayButton.innerHTML = `<span>${shortDayLabel}</span><strong>${date.getDate()}</strong>`;
+          mobileDays.append(dayButton);
+        }
         const classContainer = card.querySelector('[data-day-classes]');
         if (!classes.length) {
           const empty = document.createElement('p');
@@ -3667,8 +3698,19 @@
         `Lớp ${item.startTime}–${item.endTime}`;
       document.getElementById('weekly-schedule-class-subtitle').textContent =
         `${displayScheduleWeekDate(classDate)} · Trợ giảng: ${item.teacher || 'Chưa phân công'}`;
-      document.getElementById('weekly-schedule-class-counts').textContent =
-        `${students.length} học viên · Đã điểm danh ${presentCount} · Vắng ${absentCount}`;
+      document.getElementById('weekly-schedule-class-counts').innerHTML = `
+        <div class="weekly-class-stat">
+          <span>Sĩ số</span>
+          <strong>${students.length}</strong>
+        </div>
+        <div class="weekly-class-stat weekly-class-stat--present">
+          <span>Có mặt</span>
+          <strong>${presentCount}</strong>
+        </div>
+        <div class="weekly-class-stat weekly-class-stat--absent">
+          <span>Vắng</span>
+          <strong>${absentCount}</strong>
+        </div>`;
       const canMarkAttendance = item.date <= currentLocalDayKey();
       document.getElementById('weekly-schedule-class-roster').innerHTML = students.map(student => {
         const status = String(student.status || 'SCHEDULED').toUpperCase();
@@ -5319,6 +5361,7 @@
       });
       document.getElementById('weekly-schedule-current')?.addEventListener('click', () => {
         directorWeekStart = new Date();
+        weeklyScheduleSelectedDayOffset = (new Date().getDay() + 6) % 7;
         renderDirectorWeeklySchedule();
       });
       document.getElementById('weekly-schedule-next')?.addEventListener('click', () => {
@@ -5355,6 +5398,12 @@
         }
       });
       document.getElementById('weekly-schedule-search')?.addEventListener('input', renderDirectorWeeklySchedule);
+      document.getElementById('weekly-schedule-mobile-days')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-weekly-schedule-day]');
+        if (!button) return;
+        weeklyScheduleSelectedDayOffset = Number(button.dataset.weeklyScheduleDay);
+        renderDirectorWeeklySchedule();
+      });
       document.getElementById('teacher-task-toggle')?.addEventListener('click', event => {
         const toggle = event.currentTarget;
         const content = document.getElementById('teacher-task-content');

@@ -432,6 +432,7 @@
     let activeWeeklyScheduleClassKey = '';
     let weeklyScheduleClassTrigger = null;
     let directorWeekStart = new Date();
+    let weeklyScheduleSelectedDayOffset = null;
     const NOTIFICATION_HISTORY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY';
     const NOTIFICATION_HISTORY_READ_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_READ';
     const NOTIFICATION_HISTORY_DAY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_DAY';
@@ -3493,7 +3494,11 @@
     function renderDirectorWeeklySchedule() {
       const grid = document.getElementById('weekly-schedule-grid');
       if (!grid) return;
+      const mobileDays = document.getElementById('weekly-schedule-mobile-days');
       const weekStart = getDirectorWeekStart();
+      if (weeklyScheduleSelectedDayOffset === null) {
+        weeklyScheduleSelectedDayOffset = (new Date().getDay() + 6) % 7;
+      }
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekEnd.getDate() + 6);
       document.getElementById('weekly-schedule-range').textContent =
@@ -3517,6 +3522,7 @@
         classesByDate.get(eventDate).push(item);
       });
       grid.replaceChildren();
+      if (mobileDays) mobileDays.replaceChildren();
 
       for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
         const date = new Date(weekStart);
@@ -3530,8 +3536,11 @@
         const studentCount = classes.reduce((total, item) => total + item.students.length, 0);
         totalClasses += classes.length;
         totalStudents += studentCount;
+        const isSelectedDay = dayOffset === weeklyScheduleSelectedDayOffset;
         const card = document.createElement('section');
         const isToday = dateKey === currentLocalDayKey();
+        card.id = `weekly-schedule-day-${dayOffset}`;
+        card.dataset.selectedDay = String(isSelectedDay);
         card.className = `weekly-day-card flex min-h-[250px] flex-col overflow-hidden rounded-2xl border ${
           isToday ? 'weekly-day-card--today border-amber-300 bg-white shadow-md' : 'border-slate-200 bg-white shadow-sm'
         }`;
@@ -3549,6 +3558,18 @@
             <strong>${studentCount} học viên</strong>
           </div>
           <div class="flex-1 space-y-2.5 p-2.5" data-day-classes></div>`;
+        if (mobileDays) {
+          const shortDayLabel = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][dayOffset];
+          const dayButton = document.createElement('button');
+          dayButton.type = 'button';
+          dayButton.className = 'weekly-mobile-day-button';
+          dayButton.dataset.weeklyScheduleDay = String(dayOffset);
+          dayButton.setAttribute('aria-pressed', String(isSelectedDay));
+          dayButton.setAttribute('aria-controls', card.id);
+          dayButton.setAttribute('aria-label', `${dayLabel}, ${dateLabel}, ${classes.length} lớp`);
+          dayButton.innerHTML = `<span>${shortDayLabel}</span><strong>${date.getDate()}</strong>`;
+          mobileDays.append(dayButton);
+        }
         const classContainer = card.querySelector('[data-day-classes]');
         if (!classes.length) {
           const empty = document.createElement('p');
@@ -5347,6 +5368,7 @@
       });
       document.getElementById('weekly-schedule-current')?.addEventListener('click', () => {
         directorWeekStart = new Date();
+        weeklyScheduleSelectedDayOffset = (new Date().getDay() + 6) % 7;
         renderDirectorWeeklySchedule();
       });
       document.getElementById('weekly-schedule-next')?.addEventListener('click', () => {
@@ -5383,6 +5405,12 @@
         }
       });
       document.getElementById('weekly-schedule-search')?.addEventListener('input', renderDirectorWeeklySchedule);
+      document.getElementById('weekly-schedule-mobile-days')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-weekly-schedule-day]');
+        if (!button) return;
+        weeklyScheduleSelectedDayOffset = Number(button.dataset.weeklyScheduleDay);
+        renderDirectorWeeklySchedule();
+      });
       document.getElementById('teacher-task-toggle')?.addEventListener('click', event => {
         const toggle = event.currentTarget;
         const content = document.getElementById('teacher-task-content');
