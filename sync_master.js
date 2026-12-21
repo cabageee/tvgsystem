@@ -1,7 +1,7 @@
 // File: sync_master.js
 
 // ⚠️ Dán cái link URL ông vừa copy ở BƯỚC 1 vào giữa 2 dấu ngoặc kép này
-const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbzs8J784-LqgN9UhpiJ3HqAbDwahamybXa1ewSPbrtdV5f96T74TXhCvKyGCSd0GXkr/exec";
+const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbyBzKDa-Y-1J0XYy5aC8OwiS1sq7NbOB2fK1JR_TfeNXfvQpoXgBVuASq39eJQb2Y7s/exec";
 
 async function syncMasterData() {
   const btn = document.getElementById('btnSyncMaster');

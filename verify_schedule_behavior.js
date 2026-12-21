@@ -282,6 +282,7 @@ function verifyAttendanceSyncAndAutomaticAbsence() {
   ];
   const createScheduleGet = event => compileBackendFunction('scheduleGet_', {
     trackerActor_: () => ({ role: 'director', name: 'Director' }),
+    migrateLegacyScheduleData_: () => {},
     requireSheet_: () => ({ getDataRange: () => ({ getValues: () => studentRows }) }),
     ensureStudentScheduleColumn_: () => 14,
     TAB: { STUDENTS: 'Students', ATTENDANCE: 'Attendance' },
