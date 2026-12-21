@@ -2971,6 +2971,15 @@
       overflow: auto;
       padding-bottom: 0;
     }
+    #weekly-makeup-tracker:not(.hidden) {
+      display: flex;
+      min-height: 0;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      padding-bottom: 4px;
+    }
     #weekly-schedule-grid {
       display: grid;
       grid-template-columns: repeat(7, minmax(168px, 1fr));

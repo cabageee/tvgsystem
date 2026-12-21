@@ -1565,13 +1565,18 @@
       const text = String(value || '');
       const noteIndex = text.indexOf(SESSION_NOTE_SEPARATOR);
       const date = (noteIndex === -1 ? text : text.slice(0, noteIndex)).trim();
-      const note = noteIndex === -1 ? '' : text.slice(noteIndex + SESSION_NOTE_SEPARATOR.length).trim();
-      return { date, note };
+      const rawNote = noteIndex === -1 ? '' : text.slice(noteIndex + SESSION_NOTE_SEPARATOR.length).trim();
+      const eventMatch = /(?:^|\n)\[SCHEDULE_EVENT_ID:([^\]\n]+)\]/.exec(rawNote);
+      const note = rawNote.replace(/(?:^|\n)\[SCHEDULE_EVENT_ID:[^\]\n]+\]/g, '').trim();
+      return { date, note, eventId: eventMatch ? eventMatch[1].trim() : '' };
     }
 
-    function serializeSessionEntry(date, note) {
+    function serializeSessionEntry(date, note, eventId = '') {
       const cleanDate = String(date || '').trim();
-      const cleanNote = String(note || '').trim();
+      const cleanNote = [
+        String(note || '').trim(),
+        eventId ? `[SCHEDULE_EVENT_ID:${String(eventId).trim()}]` : ''
+      ].filter(Boolean).join('\n');
       if (!cleanNote) return cleanDate;
       return `${cleanDate}${SESSION_NOTE_SEPARATOR}${cleanNote}`;
     }
@@ -2460,7 +2465,11 @@
         if (!Array.isArray(s.sessions)) s.sessions = Array(40).fill("");
         s.sessions = s.sessions.map(value => {
           const entry = parseSessionEntry(value);
-          return serializeSessionEntry(normalizeAttendanceDate(entry.date) || entry.date, entry.note);
+          return serializeSessionEntry(
+            normalizeAttendanceDate(entry.date) || entry.date,
+            entry.note,
+            entry.eventId
+          );
         });
         s.assistants = normalizeAssistants(s.assistants);
         s.completedSessions = s.sessions.filter(hasRecordedAttendance).length;
@@ -2667,7 +2676,11 @@
       if (!student) return;
       const existing = parseSessionEntry(student.sessions?.[sessionIdx]);
       const nextDate = normalizeAttendanceDate(value) || String(value || '').trim();
-      await persistStudentSessionValue(studentIdx, sessionIdx, serializeSessionEntry(nextDate, existing.note));
+      await persistStudentSessionValue(
+        studentIdx,
+        sessionIdx,
+        serializeSessionEntry(nextDate, existing.note, existing.eventId)
+      );
     }
 
     function openSessionEditor(studentIdx, sessionIdx) {
@@ -2735,7 +2748,7 @@
         const saved = await persistStudentSessionValue(
           studentIdx,
           sessionIdx,
-          serializeSessionEntry(normalizedDate, note)
+          serializeSessionEntry(normalizedDate, note, existingEntry.eventId)
         );
         if (!saved) {
           errorMessage.textContent = 'Không lưu được thay đổi. Vui lòng kiểm tra kết nối và thử lại.';
@@ -2838,7 +2851,8 @@
       const sessionEntry = parseSessionEntry(value);
       const attendanceValue = serializeSessionEntry(
         normalizeAttendanceDate(sessionEntry.date) || sessionEntry.date,
-        sessionEntry.note
+        sessionEntry.note,
+        sessionEntry.eventId
       );
       attendanceSheet
         .getRange(attendanceRow, targetColumn)
@@ -3456,6 +3470,12 @@
     async function loadScheduleDirectory(forceRefresh = false) {
       await fetchScheduleData(forceRefresh);
       renderScheduleStudentBrowser();
+      if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
+        renderDirectorWeeklySchedule();
+        if (!document.getElementById('weekly-makeup-tracker')?.classList.contains('hidden')) {
+          renderMakeupTracker();
+        }
+      }
     }
 
     function getDirectorWeekStart() {
@@ -3473,6 +3493,156 @@
       return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
     }
 
+    function scheduleIsMakeup(event) {
+      return String(event?.scheduleType || '').toUpperCase() === 'MAKEUP';
+    }
+
+    function getMakeupTrackerData() {
+      const events = Array.isArray(scheduleCache?.schedule) ? scheduleCache.schedule : [];
+      const today = currentLocalDayKey();
+      const cutoff = new Date(`${today}T12:00:00`);
+      cutoff.setDate(cutoff.getDate() - 37);
+      const cutoffKey = dateKeyFromLocalDate(cutoff);
+      const absences = events.filter(event =>
+        !scheduleIsMakeup(event)
+        && String(event.status || '').toUpperCase() === 'ABSENT'
+        && String(event.date || '') >= cutoffKey
+        && String(event.date || '') <= today
+      );
+      const makeups = events.filter(scheduleIsMakeup);
+      return { absences, makeups };
+    }
+
+    function renderMakeupTracker() {
+      const absenceRows = document.getElementById('weekly-makeup-absence-rows');
+      const makeupRows = document.getElementById('weekly-makeup-event-rows');
+      if (!absenceRows || !makeupRows) return;
+      const { absences, makeups } = getMakeupTrackerData();
+      const attendedMakeups = makeups.filter(event =>
+        ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
+      );
+      const absenceStudentCount = new Set(absences.map(event => String(event.studentId))).size;
+      const makeupStudentCount = new Set(attendedMakeups.map(event => String(event.studentId))).size;
+      const scheduledMakeups = makeups.filter(event =>
+        ['MAKEUP', 'SCHEDULED'].includes(String(event.status || '').toUpperCase())
+      );
+      const stats = document.getElementById('weekly-makeup-tracker-stats');
+      if (stats) {
+        stats.innerHTML = [
+          ['Buổi vắng cần theo dõi', absences.length, 'text-red-700'],
+          ['Học viên có buổi vắng', absenceStudentCount, 'text-amber-800'],
+          ['Ca bù đã xếp', scheduledMakeups.length, 'text-indigo-700'],
+          ['Ca bù đã hoàn tất', attendedMakeups.length, 'text-emerald-700'],
+          ['Học viên đã đi bù', makeupStudentCount, 'text-emerald-700']
+        ].map(([label, count, color]) => `
+          <div class="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+            <p class="text-[10px] font-semibold text-slate-500">${label}</p>
+            <strong class="mt-1 block text-xl font-extrabold ${color}">${count}</strong>
+          </div>`).join('');
+      }
+
+      const search = String(document.getElementById('weekly-makeup-search')?.value || '')
+        .trim().toLocaleLowerCase('vi');
+      const visibleAbsences = absences.filter(event =>
+        !search || `${event.student} ${event.studentId} ${event.teacher}`.toLocaleLowerCase('vi').includes(search)
+      );
+      absenceRows.innerHTML = visibleAbsences.length
+        ? visibleAbsences.map(absence => {
+          const linked = makeups.filter(event =>
+            event.originalEventId === absence.id
+          );
+          const completed = linked.some(event =>
+            ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
+          );
+          const active = linked.some(event =>
+            ['MAKEUP', 'SCHEDULED'].includes(String(event.status || '').toUpperCase())
+          );
+          const makeupStatus = completed
+            ? '<span class="font-bold text-emerald-700">★ Đã học bù</span>'
+            : active
+              ? '<span class="font-bold text-indigo-700">Đã xếp ca bù</span>'
+              : '<span class="text-amber-700">Chưa xếp ca bù</span>';
+          const action = completed || active
+            ? '<span class="text-[10px] text-slate-400">—</span>'
+            : `<button type="button" data-schedule-makeup-for="${escapeHtml(absence.studentId)}" data-original-event="${escapeHtml(absence.id)}" class="rounded-lg bg-[#8B1515] px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-red-900">Xếp ca bù</button>`;
+          return `<tr class="border-t border-slate-100">
+            <td class="px-3 py-2.5"><strong class="block text-slate-800">${escapeHtml(absence.student || 'Học viên')}</strong><span class="text-[10px] text-slate-500">${escapeHtml(absence.studentId || '')}</span></td>
+            <td class="px-3 py-2.5 text-slate-700">${escapeHtml(displayScheduleWeekDate(new Date(`${absence.date}T12:00:00`)))} · ${escapeHtml(absence.startTime || '')}-${escapeHtml(absence.endTime || '')}</td>
+            <td class="px-3 py-2.5 text-slate-600">${escapeHtml(absence.teacher || 'Chưa phân công')}</td>
+            <td class="px-3 py-2.5">${makeupStatus}</td>
+            <td class="px-3 py-2.5 text-right">${action}</td>
+          </tr>`;
+        }).join('')
+        : `<tr><td colspan="5" class="px-3 py-8 text-center text-xs text-slate-500">${absences.length ? 'Không có kết quả phù hợp.' : 'Không có buổi vắng trong 37 ngày gần đây.'}</td></tr>`;
+
+      const visibleMakeups = makeups
+        .filter(event => !search
+          || `${event.student} ${event.studentId} ${event.teacher}`.toLocaleLowerCase('vi').includes(search))
+        .sort((left, right) => String(right.date).localeCompare(String(left.date))
+          || String(right.startTime).localeCompare(String(left.startTime)));
+      makeupRows.innerHTML = visibleMakeups.length
+        ? visibleMakeups.map(event => {
+          const status = String(event.status || '').toUpperCase();
+          const label = ['PRESENT', 'COMPLETED'].includes(status)
+            ? '<span class="font-bold text-emerald-700">★ Đã điểm danh</span>'
+            : status === 'ABSENT'
+              ? '<span class="font-bold text-red-700">★ Vắng · Có thể xếp lại</span>'
+              : status === 'CANCELLED' || status === 'SKIPPED'
+                ? '<span class="text-slate-500">Đã hủy</span>'
+                : '<span class="font-bold text-indigo-700">★ Đã xếp · Chưa điểm danh</span>';
+          const original = event.originalEventId
+            ? absences.find(item => item.id === event.originalEventId)
+            : null;
+          const originalLabel = original
+            ? displayScheduleWeekDate(new Date(`${original.date}T12:00:00`))
+            : event.originalEventId
+              ? 'Buổi gốc ngoài hạn theo dõi'
+              : 'Đã hết liên kết theo dõi';
+          const action = status === 'ABSENT' && original
+            ? `<button type="button" data-schedule-makeup-for="${escapeHtml(event.studentId)}" data-original-event="${escapeHtml(original.id)}" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100">Xếp lại</button>`
+            : '<span class="text-[10px] text-slate-400">—</span>';
+          return `<tr class="border-t border-slate-100">
+            <td class="px-3 py-2.5"><strong class="block text-slate-800">${escapeHtml(event.student || 'Học viên')}</strong><span class="text-[10px] text-slate-500">${escapeHtml(event.studentId || '')}</span></td>
+            <td class="px-3 py-2.5 text-slate-700">★ ${escapeHtml(displayScheduleWeekDate(new Date(`${event.date}T12:00:00`)))} · ${escapeHtml(event.startTime || '')}-${escapeHtml(event.endTime || '')}</td>
+            <td class="px-3 py-2.5 text-slate-600">${escapeHtml(event.teacher || 'Chưa phân công')}</td>
+            <td class="px-3 py-2.5">${label}</td>
+            <td class="px-3 py-2.5 text-slate-500">${escapeHtml(originalLabel)}</td>
+            <td class="px-3 py-2.5 text-right">${action}</td>
+          </tr>`;
+        }).join('')
+        : '<tr><td colspan="6" class="px-3 py-8 text-center text-xs text-slate-500">Chưa có ca học bù.</td></tr>';
+    }
+
+    function setWeeklyScheduleTrackerVisible(visible) {
+      const tracker = document.getElementById('weekly-makeup-tracker');
+      const calendarElements = [
+        document.querySelector('#page-director-weekly-schedule > .weekly-toolbar'),
+        document.getElementById('weekly-schedule-mobile-days'),
+        document.getElementById('weekly-schedule-error'),
+        document.getElementById('weekly-schedule-loading'),
+        document.querySelector('#page-director-weekly-schedule > .overflow-x-auto')
+      ];
+      calendarElements.forEach(element => element?.classList.toggle('hidden', visible));
+      tracker?.classList.toggle('hidden', !visible);
+      document.getElementById('weekly-schedule-tracker-toggle')?.classList.toggle('hidden', visible);
+      if (visible) renderMakeupTracker();
+    }
+
+    function openMakeupScheduling(studentId, originalEventId) {
+      openStudentSchedule(studentId);
+      if (!activeScheduleStudent) return;
+      openStudentScheduleForm();
+      const type = document.getElementById('student-schedule-type');
+      if (type) type.value = 'MAKEUP';
+      updateStudentScheduleFormFields();
+      populateStudentScheduleMakeupOriginal(originalEventId);
+      const original = scheduleCache?.schedule?.find(item => item.id === originalEventId);
+      if (original) {
+        document.getElementById('student-schedule-start').value = original.startTime || '15:00';
+        document.getElementById('student-schedule-teacher').value = original.teacher || '';
+      }
+    }
+
     async function loadDirectorWeeklySchedule(forceRefresh = false) {
       const loading = document.getElementById('weekly-schedule-loading');
       const errorElement = document.getElementById('weekly-schedule-error');
@@ -3483,7 +3653,18 @@
       if (hasCachedSchedule) renderDirectorWeeklySchedule();
       try {
         await fetchScheduleData(forceRefresh || hasCachedSchedule);
+        const audience = document.getElementById('weekly-schedule-audience');
+        if (audience) {
+          audience.textContent = currentUserRole === 'teacher'
+            ? 'Lịch học được phân công cho bạn'
+            : currentUserRole === 'manager'
+              ? 'Quản lý lịch học toàn trung tâm'
+              : 'Tổng quan Giám đốc';
+        }
         renderDirectorWeeklySchedule();
+        if (!document.getElementById('weekly-makeup-tracker')?.classList.contains('hidden')) {
+          renderMakeupTracker();
+        }
       } catch (error) {
         errorElement.textContent = `Không tải được lịch học: ${error.message}`;
         errorElement.classList.remove('hidden');
@@ -3588,6 +3769,7 @@
             const absentCount = students.filter(student =>
               String(student.status || '').toUpperCase() === 'ABSENT'
             ).length;
+            const makeupCount = students.filter(student => student.scheduleType === 'MAKEUP').length;
             const classCard = document.createElement('button');
             classCard.type = 'button';
             classCard.dataset.openWeeklyScheduleClass = scheduleClassKeyForCalendar(item);
@@ -3597,7 +3779,7 @@
             );
             classCard.innerHTML = `
               <div class="weekly-class-top">
-                <p class="weekly-class-time">${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
+                <p class="weekly-class-time">${makeupCount ? '★ ' : ''}${escapeHtml(item.startTime)}–${escapeHtml(item.endTime)}</p>
                 <span class="weekly-class-count">${students.length} HS</span>
               </div>
               <p class="weekly-class-teacher" title="${escapeHtml(item.teacher || 'Chưa phân công')}">
@@ -3652,7 +3834,8 @@
           eventId: String(event.id || ''),
           studentId: String(event.studentId || ''),
           name: String(event.student || event.studentId || ''),
-          status: String(event.status || 'SCHEDULED')
+          status: String(event.status || 'SCHEDULED'),
+          scheduleType: String(event.scheduleType || '').toUpperCase()
         });
       });
       return Array.from(classes.values()).map(group => ({
@@ -3714,10 +3897,15 @@
       const canMarkAttendance = item.date <= currentLocalDayKey();
       document.getElementById('weekly-schedule-class-roster').innerHTML = students.map(student => {
         const status = String(student.status || 'SCHEDULED').toUpperCase();
-        const statusLabel = status === 'PRESENT' ? 'Đã điểm danh'
-          : status === 'ABSENT' ? 'Vắng'
-            : status === 'COMPLETED' ? 'Đã học'
-              : status === 'MAKEUP' ? 'Học bù' : 'Chưa điểm danh';
+        const isMakeup = student.scheduleType === 'MAKEUP';
+        const statusLabel = isMakeup
+          ? `★ Học bù · ${status === 'PRESENT' ? 'Đã điểm danh'
+            : status === 'ABSENT' ? 'Vắng'
+              : status === 'COMPLETED' ? 'Đã học' : 'Đã xếp'}`
+          : status === 'PRESENT' ? 'Đã điểm danh'
+            : status === 'ABSENT' ? 'Vắng'
+              : status === 'COMPLETED' ? 'Đã học'
+                : status === 'EXPIRED' ? 'Hết hạn theo dõi' : 'Chưa điểm danh';
         const statusClass = status === 'PRESENT' || status === 'COMPLETED'
           ? 'bg-emerald-100 text-emerald-800'
           : status === 'ABSENT' ? 'bg-red-100 text-red-700'
@@ -3741,7 +3929,7 @@
         return `
           <li class="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
-              <p class="truncate text-sm font-bold text-slate-800">${escapeHtml(student.name || 'Học viên')}</p>
+              <p class="truncate text-sm font-bold text-slate-800">${isMakeup ? '★ ' : ''}${escapeHtml(student.name || 'Học viên')}</p>
               <p class="text-[11px] text-slate-500">${escapeHtml(student.studentId || '')}</p>
               <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${statusClass}">${statusLabel}</span>
             </div>
@@ -3777,6 +3965,9 @@
         });
         if (scheduleCache) persistScheduleCache(scheduleCache);
         renderDirectorWeeklySchedule();
+        if (!document.getElementById('weekly-makeup-tracker')?.classList.contains('hidden')) {
+          renderMakeupTracker();
+        }
         if (activeWeeklyScheduleClassKey) {
           const item = getScheduleClassesForCalendar().find(group =>
             scheduleClassKeyForCalendar(group) === activeWeeklyScheduleClassKey
@@ -3884,7 +4075,7 @@
         const title = isSeries
           ? `Hàng tuần · ${dayLabels.join(', ') || dayLabel}`
           : isMakeup
-            ? `Học bù · ${dayLabel} ${escapeHtml(upcoming.date)}`
+            ? `★ Học bù · ${dayLabel} ${escapeHtml(upcoming.date)}`
             : `${dayLabel} ${escapeHtml(upcoming.date)}`;
         const detail = `${escapeHtml(upcoming.startTime || '')}–${escapeHtml(upcoming.endTime || '')} · ${escapeHtml(upcoming.teacher || '')}`;
         return `
@@ -5372,6 +5563,27 @@
         'click',
         () => loadDirectorWeeklySchedule(true)
       );
+      document.getElementById('weekly-schedule-tracker-toggle')?.addEventListener(
+        'click',
+        () => setWeeklyScheduleTrackerVisible(true)
+      );
+      document.getElementById('weekly-makeup-tracker-back')?.addEventListener(
+        'click',
+        () => setWeeklyScheduleTrackerVisible(false)
+      );
+      document.getElementById('weekly-makeup-refresh')?.addEventListener(
+        'click',
+        () => loadDirectorWeeklySchedule(true)
+      );
+      document.getElementById('weekly-makeup-search')?.addEventListener(
+        'input',
+        renderMakeupTracker
+      );
+      document.getElementById('weekly-makeup-tracker')?.addEventListener('click', event => {
+        const button = event.target.closest('[data-schedule-makeup-for]');
+        if (!button) return;
+        openMakeupScheduling(button.dataset.scheduleMakeupFor, button.dataset.originalEvent);
+      });
       document.getElementById('weekly-schedule-grid')?.addEventListener('click', event => {
         const button = event.target.closest('[data-open-weekly-schedule-class]');
         if (button) openWeeklyScheduleClass(button.dataset.openWeeklyScheduleClass, button);

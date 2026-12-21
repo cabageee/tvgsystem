@@ -50,6 +50,7 @@ function verifyEditingOneScheduledLesson() {
     trackerActor_: () => actor,
     scheduleStudentFromInput_: () => ({ id: 'student-1', name: 'Student' }),
     scheduleActorCanManageStudent_: () => true,
+    scheduleActorCanManageEvent_: () => true,
     scheduleEventRows_: () => [originalEvent],
     readTeachers: () => [{ name: 'Old assistant' }, { name: 'New assistant' }],
     requireSheet_: () => ({}),
@@ -181,6 +182,7 @@ function verifyDeletingOneScheduledLesson() {
   const deleteSchedule = compileBackendFunction('scheduleDelete_', {
     trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
     scheduleEventRows_: () => [event],
+    scheduleActorCanManageEvent_: () => true,
     requireSheet_: () => sheet,
     TAB: { SCHEDULE: 'Schedule' },
     scheduleColumnIndex_: name => scheduleHeaders.indexOf(name) + 1,
@@ -202,12 +204,39 @@ function verifyCreatingMakeupLesson() {
   const appendedRecords = [];
   const auditActions = [];
   const notifications = [];
-  const originalEvent = { id: 'original-event' };
+  const todayDate = new Date();
+  const today = todayDate.toISOString().slice(0, 10);
+  const yesterdayDate = new Date(todayDate);
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterday = yesterdayDate.toISOString().slice(0, 10);
+  const tomorrowDate = new Date(todayDate);
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+  const tomorrow = tomorrowDate.toISOString().slice(0, 10);
+  const originalEvent = {
+    id: 'original-event',
+    studentId: 'student-1',
+    lessonDate: yesterday,
+    scheduleType: 'FIXED',
+    status: 'ABSENT'
+  };
+  let eventRows = [originalEvent];
+  const absenceCutoff = compileBackendFunction('scheduleAbsenceCutoff_', {
+    formatDate: date => date.toISOString().slice(0, 10)
+  });
   const createMakeup = compileBackendFunction('scheduleCreateMakeup_', {
     trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
     scheduleStudentById_: () => ({ id: 'student-1', name: 'Student' }),
     scheduleActorCanManageStudent_: () => true,
-    scheduleEventRows_: () => [originalEvent],
+    scheduleEventRows_: () => eventRows,
+    formatDate: () => today,
+    scheduleAbsenceCutoff_: absenceCutoff,
+    getSpreadsheet: () => ({
+      getSheetByName: () => ({ getDataRange: () => ({ getValues: () => [
+        ['ID', 'Name', 'Reg Date', 'Session 1'],
+        ['student-1', 'Student', '', '']
+      ] }) })
+    }),
+    scheduleAttendanceMatchesEvent_: () => false,
     readTeachers: () => [{ name: 'Assistant' }],
     requireSheet_: () => ({}),
     TAB: { TEACHERS: 'Teachers' },
@@ -221,7 +250,7 @@ function verifyCreatingMakeupLesson() {
   const result = createMakeup('manager-token', {
     studentId: 'student-1',
     originalEventId: originalEvent.id,
-    lessonDate: '2099-12-31',
+    lessonDate: tomorrow,
     startTime: '10:00',
     endTime: '11:00',
     teacher: 'Assistant',
@@ -237,6 +266,158 @@ function verifyCreatingMakeupLesson() {
   assert.strictEqual(appendedRecords[0].fields.Notes, 'Rescheduled');
   assert.deepStrictEqual(auditActions, ['CREATE_MAKEUP']);
   assert.strictEqual(notifications.length, 1);
+
+  eventRows = [originalEvent, {
+    id: 'active-makeup',
+    studentId: 'student-1',
+    lessonDate: tomorrow,
+    scheduleType: 'MAKEUP',
+    originalEventId: originalEvent.id,
+    status: 'MAKEUP'
+  }];
+  assert.throws(
+    () => createMakeup('manager-token', {
+      studentId: 'student-1',
+      originalEventId: originalEvent.id,
+      lessonDate: tomorrow,
+      startTime: '11:00',
+      endTime: '12:00',
+      teacher: 'Assistant'
+    }),
+    /đang xếp hoặc đã được hoàn tất/,
+    'A second active makeup must not be booked for the same absence.'
+  );
+  eventRows = [originalEvent, {
+    id: 'missed-makeup',
+    studentId: 'student-1',
+    lessonDate: yesterday,
+    scheduleType: 'MAKEUP',
+    originalEventId: originalEvent.id,
+    status: 'MAKEUP'
+  }];
+  assert.doesNotThrow(
+    () => createMakeup('manager-token', {
+      studentId: 'student-1',
+      originalEventId: originalEvent.id,
+      lessonDate: tomorrow,
+      startTime: '11:00',
+      endTime: '12:00',
+      teacher: 'Assistant'
+    }),
+    'A missed makeup may be rescheduled before the original absence expires.'
+  );
+  const oldDate = new Date(todayDate);
+  oldDate.setDate(oldDate.getDate() - 38);
+  originalEvent.lessonDate = oldDate.toISOString().slice(0, 10);
+  originalEvent.status = 'ABSENT';
+  eventRows = [originalEvent];
+  assert.throws(
+    () => createMakeup('manager-token', {
+      studentId: 'student-1',
+      originalEventId: originalEvent.id,
+      lessonDate: tomorrow,
+      startTime: '11:00',
+      endTime: '12:00',
+      teacher: 'Assistant'
+    }),
+    /hết hạn 37 ngày/,
+    'An expired absence cannot be linked to a new makeup.'
+  );
+}
+
+function verifyMakeupLinkExpiration() {
+  const events = [
+    { id: 'old-original', studentId: 'student-1', lessonDate: '2099-01-01' },
+    { id: 'pending-makeup', studentId: 'student-1', scheduleType: 'MAKEUP', originalEventId: 'old-original', status: 'MAKEUP' },
+    { id: 'completed-makeup', studentId: 'student-1', scheduleType: 'MAKEUP', originalEventId: 'old-original', status: 'PRESENT' },
+    { id: 'orphan-makeup', studentId: 'student-1', scheduleType: 'MAKEUP', originalEventId: 'missing-original', status: 'MAKEUP' }
+  ];
+  const updates = [];
+  const expireLinks = compileBackendFunction('scheduleExpireMakeupLinks_', {
+    scheduleEventRows_: () => events,
+    scheduleUpdateRecordForStudent_: (...args) => updates.push(args)
+  });
+  expireLinks({ role: 'manager' }, [], '2099-02-01');
+  assert.deepStrictEqual(
+    updates.map(update => update[1]).sort(),
+    ['orphan-makeup', 'pending-makeup'],
+    'Expired pending links must be cleared while completed makeup history remains linked.'
+  );
+  assert(updates.every(update => update[2]['Original Event ID'] === ''));
+}
+
+function verifyScheduleMutationAuthorization() {
+  const event = { id: 'foreign-event', studentId: 'student-2' };
+  const teacherActor = { name: 'Assistant A', role: 'teacher' };
+  const deleteSchedule = compileBackendFunction('scheduleDelete_', {
+    trackerActor_: () => teacherActor,
+    scheduleEventRows_: () => [event],
+    scheduleActorCanManageEvent_: () => false
+  });
+  assert.throws(
+    () => deleteSchedule('teacher-token', { id: event.id }),
+    /không có quyền hủy/,
+    'A teacher must not cancel an unassigned student’s schedule.'
+  );
+  const updateAttendance = compileBackendFunction('scheduleUpdateAttendance_', {
+    trackerActor_: () => teacherActor,
+    scheduleEventRows_: () => [event],
+    scheduleActorCanManageEvent_: () => false
+  });
+  assert.throws(
+    () => updateAttendance('teacher-token', event.id, 'PRESENT'),
+    /không có quyền điểm danh/,
+    'A teacher must not mark attendance for an unassigned student.'
+  );
+  const createMakeup = compileBackendFunction('scheduleCreateMakeup_', {
+    trackerActor_: () => teacherActor,
+    scheduleStudentById_: () => ({ id: 'student-2', name: 'Other student' }),
+    scheduleActorCanManageStudent_: () => false
+  });
+  assert.throws(
+    () => createMakeup('teacher-token', { studentId: 'student-2' }),
+    /không có quyền tạo buổi học bù/,
+    'A teacher must not book makeup for an unassigned student.'
+  );
+}
+
+function verifyTeacherScheduleReadScope() {
+  const today = new Date().toISOString().slice(0, 10);
+  const students = [
+    ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
+    ['assigned', 'Assigned student', '', '', 'L1', '', '', '', '', '', '', '', 'Assistant A'],
+    ['unassigned', 'Other student', '', '', 'L1', '', '', '', '', '', '', '', 'Assistant B']
+  ];
+  const events = [
+    { id: 'assigned-event', studentId: 'assigned', lessonDate: '2099-12-30', status: 'SCHEDULED' },
+    { id: 'foreign-event', studentId: 'unassigned', lessonDate: '2099-12-30', status: 'SCHEDULED' }
+  ];
+  const scheduleGet = compileBackendFunction('scheduleGet_', {
+    trackerActor_: () => ({ role: 'teacher', name: 'Assistant A' }),
+    migrateLegacyScheduleData_: () => {},
+    requireSheet_: () => ({ getDataRange: () => ({ getValues: () => students }) }),
+    ensureStudentScheduleColumn_: () => 14,
+    TAB: { STUDENTS: 'Students', ATTENDANCE: 'Attendance' },
+    scheduleActorCanManageStudent_: (actor, student) =>
+      actor.role !== 'teacher' || student.assistants.includes(actor.name),
+    splitAssistants: value => String(value || '').split(',').map(name => name.trim()).filter(Boolean),
+    scheduleStoreRead_: () => [],
+    scheduleExpireMakeupLinks_: () => {},
+    getSpreadsheet: () => ({
+      getSheetByName: () => ({ getDataRange: () => ({ getValues: () => [['ID', 'Name', 'Reg']] }) })
+    }),
+    scheduleEventRows_: () => events,
+    formatDate: () => today,
+    parseSessionEntry_: value => ({ date: String(value || '').split('\n')[0], eventId: '', note: '' }),
+    scheduleAttendanceDateMatches_: () => false,
+    scheduleAttendanceMatchesEvent_: () => false,
+    scheduleAbsenceCutoff_: () => today,
+    scheduleVietnameseDay_: () => '',
+    scheduleGroupEvents_: scheduleEvents => scheduleEvents
+  });
+  const result = scheduleGet('teacher-token');
+  assert.deepStrictEqual(result.students.map(student => student.id), ['assigned']);
+  assert.deepStrictEqual(result.schedule.map(event => event.id), ['assigned-event']);
 }
 
 function verifyAttendanceSyncAndAutomaticAbsence() {
@@ -250,6 +431,13 @@ function verifyAttendanceSyncAndAutomaticAbsence() {
   const dateMatches = compileBackendFunction('scheduleAttendanceDateMatches_', {
     formatDate: date => date.toISOString().slice(0, 10),
     parseSessionEntry_: parseSessionEntry
+  });
+  const eventIdFromAttendance = compileBackendFunction('scheduleAttendanceEventId_', {
+    parseSessionEntry_: parseSessionEntry
+  });
+  const matchesAttendanceEvent = compileBackendFunction('scheduleAttendanceMatchesEvent_', {
+    scheduleAttendanceEventId_: eventIdFromAttendance,
+    scheduleAttendanceDateMatches_: dateMatches
   });
   const attendanceEntry = `${yesterday}${sessionNoteSeparator}Điểm danh buổi học`;
   assert(
@@ -265,7 +453,7 @@ function verifyAttendanceSyncAndAutomaticAbsence() {
       lessonDate: yesterday,
       status: 'SCHEDULED'
     }],
-    scheduleAttendanceDateMatches_: dateMatches,
+    scheduleAttendanceMatchesEvent_: matchesAttendanceEvent,
     scheduleUpdateRecordForStudent_: (...args) => scheduleUpdateRecordCalls.push(args)
   });
   syncAttendance('student-1', attendanceEntry, { role: 'director' });
@@ -289,13 +477,18 @@ function verifyAttendanceSyncAndAutomaticAbsence() {
     scheduleActorCanManageStudent_: () => true,
     splitAssistants: () => [],
     scheduleStoreRead_: () => [],
+    scheduleExpireMakeupLinks_: () => {},
     getSpreadsheet: () => ({
       getSheetByName: () => ({ getDataRange: () => ({ getValues: () => attendanceRows }) })
     }),
     scheduleEventRows_: () => [event],
-    formatDate: () => today,
+    formatDate: date => date.toISOString().slice(0, 10),
     parseSessionEntry_: parseSessionEntry,
     scheduleAttendanceDateMatches_: dateMatches,
+    scheduleAttendanceMatchesEvent_: matchesAttendanceEvent,
+    scheduleAbsenceCutoff_: compileBackendFunction('scheduleAbsenceCutoff_', {
+      formatDate: date => date.toISOString().slice(0, 10)
+    }),
     scheduleVietnameseDay_: () => 'Thứ 2',
     scheduleGroupEvents_: events => events
   });
@@ -334,6 +527,112 @@ function verifyAttendanceSyncAndAutomaticAbsence() {
     'SCHEDULED',
     'A lesson must not be marked absent on its scheduled day.'
   );
+
+  const makeupAttendance = `${yesterday}${sessionNoteSeparator}★ Học bù\n[SCHEDULE_EVENT_ID:makeup-event]`;
+  const makeupEvent = {
+    id: 'makeup-event',
+    studentId: 'student-1',
+    lessonDate: yesterday,
+    scheduleType: 'MAKEUP',
+    originalEventId: 'original-event',
+    status: 'MAKEUP'
+  };
+  assert.strictEqual(matchesAttendanceEvent(makeupAttendance, makeupEvent), true);
+  const makeupSchedule = createScheduleGet(makeupEvent);
+  attendanceRows[1][3] = makeupAttendance;
+  assert.strictEqual(
+    makeupSchedule('director-token').schedule[0].status,
+    'PRESENT',
+    'A makeup attendance entry must complete its exact makeup event.'
+  );
+  const regularEventOnSameDate = createScheduleGet({
+    id: 'regular-event',
+    studentId: 'student-1',
+    lessonDate: yesterday,
+    scheduleType: 'FIXED',
+    status: 'SCHEDULED'
+  });
+  assert.strictEqual(
+    regularEventOnSameDate('director-token').schedule[0].status,
+    'ABSENT',
+    'A makeup check-in must not count the regular lesson on the same date.'
+  );
+
+  const expiredDate = new Date();
+  expiredDate.setDate(expiredDate.getDate() - 38);
+  const expiredSchedule = createScheduleGet({
+    id: 'expired-event',
+    studentId: 'student-1',
+    lessonDate: expiredDate.toISOString().slice(0, 10),
+    scheduleType: 'FIXED',
+    status: 'SCHEDULED'
+  });
+  attendanceRows[1][3] = '';
+  assert.strictEqual(
+    expiredSchedule('director-token').schedule[0].status,
+    'EXPIRED',
+    'An absence older than 37 days must leave the active tracking window.'
+  );
+}
+
+function verifyMakeupAttendanceMarkerAndIdempotence() {
+  const event = {
+    id: 'makeup-event',
+    studentId: 'student-1',
+    lessonDate: '2099-12-30',
+    scheduleType: 'MAKEUP',
+    originalEventId: 'original-event',
+    status: 'MAKEUP'
+  };
+  const sessions = Array(40).fill('');
+  const updateCalls = [];
+  const parseSessionEntry = compileBackendFunction('parseSessionEntry_', {
+    SESSION_NOTE_SEPARATOR_: '\n[GHI CHÚ]\n'
+  });
+  const serializeSessionEntry = compileBackendFunction('serializeSessionEntry_', {
+    SESSION_NOTE_SEPARATOR_: '\n[GHI CHÚ]\n'
+  });
+  const eventIdFromAttendance = compileBackendFunction('scheduleAttendanceEventId_', {
+    parseSessionEntry_: parseSessionEntry
+  });
+  const scheduleUpdateAttendance = compileBackendFunction('scheduleUpdateAttendance_', {
+    trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
+    scheduleEventRows_: () => [event],
+    scheduleActorCanManageEvent_: () => true,
+    getSpreadsheet: () => ({
+      getSheetByName: () => ({
+        getDataRange: () => ({ getValues: () => [
+          ['ID', 'Name', 'Registration Date', ...Array(40).fill('')],
+          ['student-1', 'Student', '', ...sessions]
+        ] })
+      })
+    }),
+    TAB: { ATTENDANCE: 'Attendance' },
+    scheduleAttendanceEventId_: eventIdFromAttendance,
+    scheduleAttendanceDateMatches_: () => false,
+    serializeSessionEntry_: serializeSessionEntry,
+    updateAttendance: (studentId, sessionIndex, value) => {
+      updateCalls.push({ studentId, sessionIndex, value });
+      sessions[sessionIndex - 1] = value;
+      return { status: 'success' };
+    },
+    scheduleUpdateRecordForStudent_: (_studentId, _eventId, updates) => {
+      event.status = updates.Status;
+    },
+    scheduleAuditFields_: () => ({}),
+    scheduleRecordRow_: () => []
+  });
+
+  const firstResult = scheduleUpdateAttendance('manager-token', event.id, 'PRESENT');
+  assert.strictEqual(firstResult.status, 'success');
+  assert.strictEqual(updateCalls.length, 1, 'The first makeup check-in must create exactly one attendance entry.');
+  assert.strictEqual(updateCalls[0].sessionIndex, 1);
+  const savedEntry = parseSessionEntry(sessions[0]);
+  assert.strictEqual(savedEntry.note, '★ Học bù');
+  assert.strictEqual(savedEntry.eventId, event.id);
+
+  scheduleUpdateAttendance('manager-token', event.id, 'PRESENT');
+  assert.strictEqual(updateCalls.length, 1, 'Repeating attendance must not add another completed session.');
 }
 
 function verifySkippingRecurringOccurrence() {
@@ -357,6 +656,7 @@ function verifySkippingRecurringOccurrence() {
   const skipOccurrence = compileBackendFunction('scheduleSkipOccurrence_', {
     trackerActor_: () => ({ name: 'Manager', role: 'manager' }),
     scheduleEventRows_: () => [event],
+    scheduleActorCanManageEvent_: () => true,
     requireSheet_: () => sheet,
     TAB: { SCHEDULE: 'Schedule' },
     scheduleColumnIndex_: name => scheduleHeaders.indexOf(name) + 1,
@@ -560,6 +860,10 @@ async function verifyForcedRefreshAndRequestOrdering() {
 verifyEditingOneScheduledLesson();
 verifyEndingRecurringSchedule();
 verifyAttendanceSyncAndAutomaticAbsence();
+verifyMakeupAttendanceMarkerAndIdempotence();
+verifyMakeupLinkExpiration();
+verifyScheduleMutationAuthorization();
+verifyTeacherScheduleReadScope();
 verifyDeletingOneScheduledLesson();
 verifyCreatingMakeupLesson();
 verifySkippingRecurringOccurrence();

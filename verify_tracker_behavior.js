@@ -957,8 +957,13 @@ assert.strictEqual(
 );
 assert.strictEqual(
   context.scheduleActorCanManageStudent_(teacherActor, { assistants: ['Someone else'] }),
+  false,
+  'Teaching assistants must not manage schedules for unassigned students.'
+);
+assert.strictEqual(
+  context.scheduleActorCanManageStudent_(teacherActor, { assistants: ['An'] }),
   true,
-  'Teaching assistants must be able to manage schedules for any student.'
+  'Teaching assistants must be able to manage schedules for assigned students.'
 );
 const originalTeacherDeleteRequireSheet = context.requireSheet_;
 const teacherDeleteSheet = makeSheet([
@@ -1017,8 +1022,8 @@ const initialScheduleRecord = [{
 }];
 const scheduleStudentSheet = makeSheet([
   ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants', '', 'Lịch học'],
-  ['HV001', 'A', '', '', 'L1', '', '', '', '', '', '', '', 'Someone else', '', ''],
-  ['HV002', 'B', '', '', 'L2', '', '', '', '', '', '', '', 'Other TA', '', JSON.stringify(initialScheduleRecord)]
+  ['HV001', 'A', '', '', 'L1', '', '', '', '', '', '', '', 'Someone else, An', '', ''],
+  ['HV002', 'B', '', '', 'L2', '', '', '', '', '', '', '', 'Other TA, An', '', JSON.stringify(initialScheduleRecord)]
 ]);
 const scheduleEvent = context.scheduleRecordRow_('EVENT', {
   ID: 'event-other-ta',
@@ -1104,8 +1109,9 @@ context.scheduleStudentById_ = studentId => {
   return originalScheduleStudentById(studentId);
 };
 const teacherSchedule = context.scheduleGet_('teacher-token');
-assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students in the schedule interface.');
-assert.strictEqual(teacherSchedule.schedule.length, 1, 'Assistants must see all assistants’ scheduled lessons.');
+assert.strictEqual(teacherSchedule.students.length, 2, 'Assistants must see all students assigned to them.');
+assert.deepStrictEqual(teacherSchedule.students.map(student => student.id), ['HV001', 'HV002']);
+assert.strictEqual(teacherSchedule.schedule.length, 1, 'Assistants must see schedules for their assigned students.');
 assert.strictEqual(teacherSchedule.schedule[0].teacher, 'Other TA');
 assert.strictEqual(teacherSchedule.classes.length, 1, 'Schedule data must also expose grouped class sessions.');
 assert.strictEqual(scheduleStudentLookupCount, 0, 'Schedule loading must not look up each event’s student separately.');
@@ -1445,7 +1451,14 @@ const inlineStudentSheet = makeSheet([
   ['ID', 'Name', '', '', 'Level', '', '', '', '', '', '', '', 'Assistants'],
   ['HV100', 'Inline student', '', '', 'L1', '', '', '', '', '', '', '', 'An']
 ]);
-const inlineSheets = { ThongTinHocSinh: inlineStudentSheet };
+const inlineAttendanceSheet = makeSheet([
+  ['ID', 'Name', 'Registration Date', ...Array(40).fill('')],
+  ['HV100', 'Inline student', '', ...Array(40).fill('')]
+]);
+const inlineSheets = {
+  ThongTinHocSinh: inlineStudentSheet,
+  DiemDanh: inlineAttendanceSheet
+};
 context.getSpreadsheet = () => ({
   getSheetByName: name => inlineSheets[name] || null
 });
@@ -1790,6 +1803,9 @@ assert.strictEqual(masterDataReadCount, 1, 'Concurrent-role reads should reuse t
 context.invalidateApiReadCaches_('updateAttendance');
 context.getAllData({ name: 'An', role: 'teacher' });
 assert.strictEqual(masterDataReadCount, 2, 'Student writes must invalidate the shared master-data cache.');
+context.invalidateApiReadCaches_('updateScheduleAttendance');
+context.getAllData({ name: 'An', role: 'teacher' });
+assert.strictEqual(masterDataReadCount, 3, 'Schedule attendance must refresh the master attendance view.');
 assert.deepStrictEqual(Array.from(context.getCachedLoginTeacherNames_()), ['An']);
 teacherNames = ['An', 'Bình'];
 assert.deepStrictEqual(
