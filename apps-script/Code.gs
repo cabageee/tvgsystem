@@ -302,7 +302,6 @@ function scheduleStoreSheet_() {
 
 function migrateLegacyScheduleData_(spreadsheet) {
   const properties = PropertiesService.getScriptProperties();
-  if (properties.getProperty(STUDENT_SCHEDULE_MIGRATION_PROPERTY_) === 'true') return;
   const source = spreadsheet.getSheetByName(TAB.SCHEDULE);
   if (!source || source.getLastRow() < 2) return;
 
@@ -1744,6 +1743,7 @@ function scheduleSyncAttendanceFromMaster_(studentId, value, actor) {
 
 function scheduleGet_(token) {
   const actor = trackerActor_(token);
+  migrateLegacyScheduleData_(getSpreadsheet());
   const studentSheet = requireSheet_(TAB.STUDENTS);
   ensureStudentScheduleColumn_(studentSheet);
   const studentValues = studentSheet.getDataRange().getValues();
