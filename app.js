@@ -3551,10 +3551,18 @@
         .sort((left, right) => String(right.date).localeCompare(String(left.date))
           || String(right.startTime).localeCompare(String(left.startTime)));
       const studentGroups = new Map();
+      const studentsById = new Map(studentsData.map(student => [String(student.id), student]));
       const getStudentGroup = event => {
         const key = String(event.studentId || event.student || 'unknown');
         if (!studentGroups.has(key)) {
-          studentGroups.set(key, { student: event.student || 'Học viên', studentId: event.studentId || '', absences: [], makeups: [] });
+          const studentInfo = studentsById.get(key);
+          studentGroups.set(key, {
+            student: event.student || 'Học viên',
+            studentId: event.studentId || '',
+            avatar: studentInfo?.avatar || '',
+            absences: [],
+            makeups: []
+          });
         }
         return studentGroups.get(key);
       };
@@ -3623,22 +3631,20 @@
               <div class="sm:text-right">${action}</div>
             </li>`;
           }).join('');
-          const totalSessions = group.absences.length + group.makeups.length;
           const studentKey = String(group.studentId || group.student || 'unknown');
           weeklyMakeupStudentGroups.set(studentKey, {
             ...group,
             absenceDetails,
             makeupDetails
           });
-          return `<button type="button" data-open-makeup-student="${escapeHtml(studentKey)}" aria-label="Xem ${escapeHtml(group.student)}, ${group.absences.length} buổi vắng và ${group.makeups.length} ca học bù" class="weekly-makeup-student flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-left transition hover:border-amber-300 hover:bg-amber-50/50">
-            <span class="flex min-w-0 items-baseline gap-1.5">
-              <strong class="min-w-0 truncate text-[11px] text-slate-800">${escapeHtml(group.student)}</strong>
-              <span class="shrink-0 text-[9px] text-slate-500">${escapeHtml(group.studentId)}</span>
+          return `<button type="button" data-open-makeup-student="${escapeHtml(studentKey)}" aria-label="Xem ${escapeHtml(group.student)}, ${group.absences.length} buổi vắng và ${group.makeups.length} ca học bù" class="weekly-makeup-student flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-amber-300 hover:bg-amber-50/50">
+            <span class="flex min-w-0 items-center gap-3">
+              <img src="${escapeHtml(getAvatarDisplayUrl(group.avatar))}" onerror="handleAvatarImageError(this)" alt="" class="weekly-makeup-avatar shrink-0 rounded-full border-2 border-amber-300 object-cover shadow-sm">
+              <strong class="min-w-0 text-lg text-slate-800">${escapeHtml(group.student)}</strong>
             </span>
-            <span class="flex shrink-0 items-center gap-1 text-[9px] font-bold">
-              ${group.absences.length ? `<span class="rounded-full bg-red-100 px-1.5 py-0.5 text-red-800">${group.absences.length} vắng</span>` : ''}
-              ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-1.5 py-0.5 text-indigo-800">${group.makeups.length} bù</span>` : ''}
-              <span class="sr-only">${totalSessions} buổi chi tiết</span>
+            <span class="flex shrink-0 items-center gap-1 text-sm font-bold">
+              ${group.absences.length ? `<span class="rounded-full bg-red-100 px-2 py-0.5 text-red-800">${group.absences.length} vắng</span>` : ''}
+              ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-2 py-0.5 text-indigo-800">${group.makeups.length} bù</span>` : ''}
               <span aria-hidden="true" class="text-slate-400">›</span>
             </span>
           </button>`;
