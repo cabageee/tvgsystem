@@ -9,6 +9,7 @@
     const modalReturnFocus = new WeakMap();
     let openModalStack = [];
     let modalObserver = null;
+    let weeklyMakeupStudentGroups = new Map();
     
     let defaultLevelOptions = ['Little Fox L1', 'Little Fox L2', 'Summer', 'Lớp kèm', 'Advance', 'IELTS'];
     const CLASS_TYPE_OPTIONS = ['Combo', 'Thường', 'Full'];
@@ -3561,6 +3562,7 @@
       visibleMakeups.forEach(event => getStudentGroup(event).makeups.push(event));
       const groups = [...studentGroups.values()].sort((left, right) =>
         String(left.student).localeCompare(String(right.student), 'vi'));
+      weeklyMakeupStudentGroups = new Map();
 
       studentList.innerHTML = groups.length
         ? groups.map(group => {
@@ -3622,32 +3624,54 @@
             </li>`;
           }).join('');
           const totalSessions = group.absences.length + group.makeups.length;
-          return `<details class="weekly-makeup-student rounded-xl border border-slate-200 bg-white shadow-sm">
-            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 hover:bg-slate-50">
-              <span class="min-w-0">
-                <strong class="block truncate text-xs text-slate-800">${escapeHtml(group.student)}</strong>
-                <span class="text-[10px] text-slate-500">${escapeHtml(group.studentId)}</span>
-              </span>
-              <span class="flex shrink-0 items-center gap-1.5 text-[10px] font-bold">
-                ${group.absences.length ? `<span class="rounded-full bg-red-100 px-2 py-1 text-red-800">${group.absences.length} vắng</span>` : ''}
-                ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-2 py-1 text-indigo-800">${group.makeups.length} bù</span>` : ''}
-                <span class="sr-only">${totalSessions} buổi chi tiết</span>
-                <span aria-hidden="true" class="text-slate-400">⌄</span>
-              </span>
-            </summary>
-            <div class="space-y-3 border-t border-slate-100 p-2.5">
-              ${group.absences.length ? `<div>
-                <h4 class="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-red-800">Buổi vắng</h4>
-                <ul class="space-y-1.5">${absenceDetails}</ul>
-              </div>` : ''}
-              ${group.makeups.length ? `<div>
-                <h4 class="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-indigo-800">Các ca học bù</h4>
-                <ul class="space-y-1.5">${makeupDetails}</ul>
-              </div>` : ''}
-            </div>
-          </details>`;
+          const studentKey = String(group.studentId || group.student || 'unknown');
+          weeklyMakeupStudentGroups.set(studentKey, {
+            ...group,
+            absenceDetails,
+            makeupDetails
+          });
+          return `<button type="button" data-open-makeup-student="${escapeHtml(studentKey)}" aria-label="Xem ${escapeHtml(group.student)}, ${group.absences.length} buổi vắng và ${group.makeups.length} ca học bù" class="weekly-makeup-student flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left shadow-sm transition hover:border-amber-300 hover:bg-amber-50/50">
+            <span class="min-w-0">
+              <strong class="block truncate text-xs text-slate-800">${escapeHtml(group.student)}</strong>
+              <span class="text-[10px] text-slate-500">${escapeHtml(group.studentId)}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1.5 text-[10px] font-bold">
+              ${group.absences.length ? `<span class="rounded-full bg-red-100 px-2 py-1 text-red-800">${group.absences.length} vắng</span>` : ''}
+              ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-2 py-1 text-indigo-800">${group.makeups.length} bù</span>` : ''}
+              <span class="sr-only">${totalSessions} buổi chi tiết</span>
+              <span aria-hidden="true" class="text-slate-400">›</span>
+            </span>
+          </button>`;
         }).join('')
         : `<p class="rounded-xl border border-slate-200 bg-white px-3 py-8 text-center text-xs text-slate-500">${absences.length || makeups.length ? 'Không có kết quả phù hợp.' : 'Không có buổi vắng hoặc ca học bù cần theo dõi.'}</p>`;
+    }
+
+    function openMakeupStudentDetails(studentKey) {
+      const group = weeklyMakeupStudentGroups.get(studentKey);
+      if (!group) return;
+      const title = document.getElementById('weekly-makeup-student-modal-title');
+      const subtitle = document.getElementById('weekly-makeup-student-modal-subtitle');
+      const content = document.getElementById('weekly-makeup-student-modal-content');
+      const modal = document.getElementById('modal-weekly-makeup-student');
+      if (!title || !subtitle || !content || !modal) return;
+
+      title.textContent = group.student || 'Học viên';
+      subtitle.textContent = [
+        group.studentId,
+        `${group.absences.length} buổi vắng`,
+        `${group.makeups.length} ca học bù`
+      ].filter(Boolean).join(' · ');
+      content.innerHTML = `
+        ${group.absences.length ? `<section>
+          <h3 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-red-800">Buổi vắng</h3>
+          <ul class="space-y-2">${group.absenceDetails}</ul>
+        </section>` : ''}
+        ${group.makeups.length ? `<section>
+          <h3 class="mb-2 text-xs font-extrabold uppercase tracking-wide text-indigo-800">Các ca học bù</h3>
+          <ul class="space-y-2">${group.makeupDetails}</ul>
+        </section>` : ''}
+      `;
+      modal.classList.remove('hidden');
     }
 
     function setWeeklyScheduleTrackerVisible(visible) {
@@ -5625,8 +5649,24 @@
         renderMakeupTracker
       );
       document.getElementById('weekly-makeup-tracker')?.addEventListener('click', event => {
+        const studentButton = event.target.closest('[data-open-makeup-student]');
+        if (studentButton) {
+          openMakeupStudentDetails(studentButton.dataset.openMakeupStudent);
+          return;
+        }
         const button = event.target.closest('[data-schedule-makeup-for]');
         if (!button) return;
+        openMakeupScheduling(button.dataset.scheduleMakeupFor, button.dataset.originalEvent);
+      });
+      document.getElementById('modal-weekly-makeup-student')?.addEventListener('click', event => {
+        const modal = event.currentTarget;
+        if (!event.target.closest('.weekly-makeup-dialog')) {
+          closeModal(modal.id);
+          return;
+        }
+        const button = event.target.closest('[data-schedule-makeup-for]');
+        if (!button) return;
+        closeModal(modal.id);
         openMakeupScheduling(button.dataset.scheduleMakeupFor, button.dataset.originalEvent);
       });
       document.getElementById('weekly-schedule-grid')?.addEventListener('click', event => {

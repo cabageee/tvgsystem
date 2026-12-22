@@ -2977,12 +2977,32 @@
       flex: 1 1 0;
       flex-direction: column;
       gap: 10px;
-      overflow: hidden;
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
       padding-bottom: 4px;
     }
+    #weekly-makeup-tracker > div:last-child {
+      min-height: auto;
+      flex: 0 0 auto;
+    }
     #weekly-makeup-student-list {
+      min-height: 0;
+      flex: 0 0 auto;
+      overflow: visible;
       scrollbar-width: thin;
       scrollbar-color: #cbd5e1 transparent;
+    }
+    .weekly-makeup-student {
+      min-height: 48px;
+    }
+    .weekly-makeup-dialog {
+      max-height: min(88dvh, 760px);
+      border: 1px solid #dde1e5;
+      border-top: 3px solid #b88b3f;
+    }
+    .weekly-makeup-dialog-content {
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
     }
     #weekly-schedule-grid {
       display: grid;
@@ -3238,8 +3258,12 @@
       }
       .weekly-makeup-list-hint { display: none; }
       #weekly-makeup-student-list { padding-right: 2px; }
-      .weekly-makeup-student > summary { min-height: 48px; }
-      .weekly-makeup-student [data-schedule-makeup-for] { min-height: 40px; }
+      .weekly-makeup-student { min-height: 52px; }
+      .weekly-makeup-dialog {
+        max-height: 88dvh;
+        border-radius: 18px 18px 0 0;
+      }
+      #weekly-makeup-student-modal-content [data-schedule-makeup-for] { min-height: 44px; }
     }
 
     /* Thiên Vy Global: wine, ivory, and gold schedule identity */
