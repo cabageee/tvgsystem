@@ -3676,6 +3676,7 @@
 
     function setWeeklyScheduleTrackerVisible(visible) {
       const tracker = document.getElementById('weekly-makeup-tracker');
+      const schedulePage = document.getElementById('page-director-weekly-schedule');
       const calendarElements = [
         document.querySelector('#page-director-weekly-schedule > .weekly-toolbar'),
         document.getElementById('weekly-schedule-mobile-days'),
@@ -3684,9 +3685,13 @@
         document.querySelector('#page-director-weekly-schedule > .overflow-x-auto')
       ];
       calendarElements.forEach(element => element?.classList.toggle('hidden', visible));
+      schedulePage?.classList.toggle('weekly-makeup-tracker-open', visible);
       tracker?.classList.toggle('hidden', !visible);
       document.getElementById('weekly-schedule-tracker-toggle')?.classList.toggle('hidden', visible);
-      if (visible) renderMakeupTracker();
+      if (visible) {
+        if (tracker) tracker.scrollTop = 0;
+        renderMakeupTracker();
+      }
     }
 
     function openMakeupScheduling(studentId, originalEventId) {

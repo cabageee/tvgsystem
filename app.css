@@ -2965,6 +2965,14 @@
     #page-director-weekly-schedule > :not([hidden]) ~ :not([hidden]) {
       margin-top: 0;
     }
+    #page-director-weekly-schedule.weekly-makeup-tracker-open > .weekly-toolbar,
+    #page-director-weekly-schedule.weekly-makeup-tracker-open > #weekly-schedule-mobile-days,
+    #page-director-weekly-schedule.weekly-makeup-tracker-open > #weekly-schedule-error,
+    #page-director-weekly-schedule.weekly-makeup-tracker-open > #weekly-schedule-loading,
+    #page-director-weekly-schedule.weekly-makeup-tracker-open > .overflow-x-auto,
+    #weekly-schedule-mobile-days.hidden {
+      display: none !important;
+    }
     #page-director-weekly-schedule > .overflow-x-auto {
       min-height: 0;
       flex: 1 1 0;
@@ -2986,6 +2994,10 @@
       flex: 0 0 auto;
     }
     #weekly-makeup-student-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      align-content: start;
+      gap: 6px;
       min-height: 0;
       flex: 0 0 auto;
       overflow: visible;
@@ -2994,6 +3006,18 @@
     }
     .weekly-makeup-student {
       min-height: 38px;
+    }
+    #weekly-makeup-student-list > .weekly-makeup-student {
+      justify-content: flex-start !important;
+      text-align: left !important;
+    }
+    #weekly-makeup-student-list > .weekly-makeup-student > span:first-child {
+      flex: 1 1 auto;
+      justify-content: flex-start;
+      text-align: left;
+    }
+    #weekly-makeup-student-list > .weekly-makeup-student > span:last-child {
+      margin-left: auto;
     }
     #modal-weekly-makeup-student {
       position: fixed !important;
@@ -3279,7 +3303,11 @@
         padding-bottom: 2px;
         scrollbar-width: thin;
       }
-      #weekly-makeup-student-list { padding-right: 2px; }
+      #weekly-makeup-student-list {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+        padding-right: 2px;
+      }
       .weekly-makeup-student { min-height: 42px; }
       #modal-weekly-makeup-student { padding: 12px; }
       .weekly-makeup-dialog { max-height: 82vh; max-height: 82dvh; }
