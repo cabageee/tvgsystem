@@ -3630,14 +3630,14 @@
             absenceDetails,
             makeupDetails
           });
-          return `<button type="button" data-open-makeup-student="${escapeHtml(studentKey)}" aria-label="Xem ${escapeHtml(group.student)}, ${group.absences.length} buổi vắng và ${group.makeups.length} ca học bù" class="weekly-makeup-student flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left shadow-sm transition hover:border-amber-300 hover:bg-amber-50/50">
-            <span class="min-w-0">
-              <strong class="block truncate text-xs text-slate-800">${escapeHtml(group.student)}</strong>
-              <span class="text-[10px] text-slate-500">${escapeHtml(group.studentId)}</span>
+          return `<button type="button" data-open-makeup-student="${escapeHtml(studentKey)}" aria-label="Xem ${escapeHtml(group.student)}, ${group.absences.length} buổi vắng và ${group.makeups.length} ca học bù" class="weekly-makeup-student flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-left transition hover:border-amber-300 hover:bg-amber-50/50">
+            <span class="flex min-w-0 items-baseline gap-1.5">
+              <strong class="min-w-0 truncate text-[11px] text-slate-800">${escapeHtml(group.student)}</strong>
+              <span class="shrink-0 text-[9px] text-slate-500">${escapeHtml(group.studentId)}</span>
             </span>
-            <span class="flex shrink-0 items-center gap-1.5 text-[10px] font-bold">
-              ${group.absences.length ? `<span class="rounded-full bg-red-100 px-2 py-1 text-red-800">${group.absences.length} vắng</span>` : ''}
-              ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-2 py-1 text-indigo-800">${group.makeups.length} bù</span>` : ''}
+            <span class="flex shrink-0 items-center gap-1 text-[9px] font-bold">
+              ${group.absences.length ? `<span class="rounded-full bg-red-100 px-1.5 py-0.5 text-red-800">${group.absences.length} vắng</span>` : ''}
+              ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-1.5 py-0.5 text-indigo-800">${group.makeups.length} bù</span>` : ''}
               <span class="sr-only">${totalSessions} buổi chi tiết</span>
               <span aria-hidden="true" class="text-slate-400">›</span>
             </span>
