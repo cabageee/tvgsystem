@@ -2976,9 +2976,13 @@
       min-height: 0;
       flex: 1 1 0;
       flex-direction: column;
-      gap: 12px;
-      overflow-y: auto;
+      gap: 10px;
+      overflow: hidden;
       padding-bottom: 4px;
+    }
+    #weekly-makeup-student-list {
+      scrollbar-width: thin;
+      scrollbar-color: #cbd5e1 transparent;
     }
     #weekly-schedule-grid {
       display: grid;
@@ -3200,6 +3204,42 @@
         flex: 1 1 88px;
         text-align: center;
       }
+      #weekly-makeup-tracker:not(.hidden) > div:first-child {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .weekly-makeup-controls {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        gap: 6px;
+      }
+      #weekly-makeup-search {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-height: 40px;
+      }
+      #weekly-makeup-refresh,
+      #weekly-makeup-tracker-back {
+        min-height: 40px;
+        padding: 8px 6px;
+        font-size: 10px;
+        text-align: center;
+      }
+      #weekly-makeup-tracker-stats {
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(112px, 1fr);
+        grid-template-columns: none;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        padding-bottom: 2px;
+        scrollbar-width: thin;
+      }
+      .weekly-makeup-list-hint { display: none; }
+      #weekly-makeup-student-list { padding-right: 2px; }
+      .weekly-makeup-student > summary { min-height: 48px; }
+      .weekly-makeup-student [data-schedule-makeup-for] { min-height: 40px; }
     }
 
     /* Thiên Vy Global: wine, ivory, and gold schedule identity */

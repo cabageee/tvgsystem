@@ -3513,9 +3513,8 @@
     }
 
     function renderMakeupTracker() {
-      const absenceRows = document.getElementById('weekly-makeup-absence-rows');
-      const makeupRows = document.getElementById('weekly-makeup-event-rows');
-      if (!absenceRows || !makeupRows) return;
+      const studentList = document.getElementById('weekly-makeup-student-list');
+      if (!studentList) return;
       const { absences, makeups } = getMakeupTrackerData();
       const attendedMakeups = makeups.filter(event =>
         ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
@@ -3545,71 +3544,110 @@
       const visibleAbsences = absences.filter(event =>
         !search || `${event.student} ${event.studentId} ${event.teacher}`.toLocaleLowerCase('vi').includes(search)
       );
-      absenceRows.innerHTML = visibleAbsences.length
-        ? visibleAbsences.map(absence => {
-          const linked = makeups.filter(event =>
-            event.originalEventId === absence.id
-          );
-          const completed = linked.some(event =>
-            ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
-          );
-          const active = linked.some(event =>
-            ['MAKEUP', 'SCHEDULED'].includes(String(event.status || '').toUpperCase())
-          );
-          const makeupStatus = completed
-            ? '<span class="font-bold text-emerald-700">★ Đã học bù</span>'
-            : active
-              ? '<span class="font-bold text-indigo-700">Đã xếp ca bù</span>'
-              : '<span class="text-amber-700">Chưa xếp ca bù</span>';
-          const action = completed || active
-            ? '<span class="text-[10px] text-slate-400">—</span>'
-            : `<button type="button" data-schedule-makeup-for="${escapeHtml(absence.studentId)}" data-original-event="${escapeHtml(absence.id)}" class="rounded-lg bg-[#8B1515] px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-red-900">Xếp ca bù</button>`;
-          return `<tr class="border-t border-slate-100">
-            <td class="px-3 py-2.5"><strong class="block text-slate-800">${escapeHtml(absence.student || 'Học viên')}</strong><span class="text-[10px] text-slate-500">${escapeHtml(absence.studentId || '')}</span></td>
-            <td class="px-3 py-2.5 text-slate-700">${escapeHtml(displayScheduleWeekDate(new Date(`${absence.date}T12:00:00`)))} · ${escapeHtml(absence.startTime || '')}-${escapeHtml(absence.endTime || '')}</td>
-            <td class="px-3 py-2.5 text-slate-600">${escapeHtml(absence.teacher || 'Chưa phân công')}</td>
-            <td class="px-3 py-2.5">${makeupStatus}</td>
-            <td class="px-3 py-2.5 text-right">${action}</td>
-          </tr>`;
-        }).join('')
-        : `<tr><td colspan="5" class="px-3 py-8 text-center text-xs text-slate-500">${absences.length ? 'Không có kết quả phù hợp.' : 'Không có buổi vắng trong 37 ngày gần đây.'}</td></tr>`;
-
       const visibleMakeups = makeups
         .filter(event => !search
           || `${event.student} ${event.studentId} ${event.teacher}`.toLocaleLowerCase('vi').includes(search))
         .sort((left, right) => String(right.date).localeCompare(String(left.date))
           || String(right.startTime).localeCompare(String(left.startTime)));
-      makeupRows.innerHTML = visibleMakeups.length
-        ? visibleMakeups.map(event => {
-          const status = String(event.status || '').toUpperCase();
-          const label = ['PRESENT', 'COMPLETED'].includes(status)
-            ? '<span class="font-bold text-emerald-700">★ Đã điểm danh</span>'
-            : status === 'ABSENT'
-              ? '<span class="font-bold text-red-700">★ Vắng · Có thể xếp lại</span>'
-              : status === 'CANCELLED' || status === 'SKIPPED'
-                ? '<span class="text-slate-500">Đã hủy</span>'
-                : '<span class="font-bold text-indigo-700">★ Đã xếp · Chưa điểm danh</span>';
-          const original = event.originalEventId
-            ? absences.find(item => item.id === event.originalEventId)
-            : null;
-          const originalLabel = original
-            ? displayScheduleWeekDate(new Date(`${original.date}T12:00:00`))
-            : event.originalEventId
-              ? 'Buổi gốc ngoài hạn theo dõi'
-              : 'Đã hết liên kết theo dõi';
-          const action = status === 'ABSENT' && original
-            ? `<button type="button" data-schedule-makeup-for="${escapeHtml(event.studentId)}" data-original-event="${escapeHtml(original.id)}" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100">Xếp lại</button>`
-            : '<span class="text-[10px] text-slate-400">—</span>';
-          return `<tr class="border-t border-slate-100">
-            <td class="px-3 py-2.5"><strong class="block text-slate-800">${escapeHtml(event.student || 'Học viên')}</strong><span class="text-[10px] text-slate-500">${escapeHtml(event.studentId || '')}</span></td>
-            <td class="px-3 py-2.5 text-slate-700">★ ${escapeHtml(displayScheduleWeekDate(new Date(`${event.date}T12:00:00`)))} · ${escapeHtml(event.startTime || '')}-${escapeHtml(event.endTime || '')}</td>
-            <td class="px-3 py-2.5 text-slate-600">${escapeHtml(event.teacher || 'Chưa phân công')}</td>
-            <td class="px-3 py-2.5">${label}</td>
-            <td class="px-3 py-2.5 text-slate-500">${escapeHtml(originalLabel)}</td>
-            <td class="px-3 py-2.5 text-right">${action}</td>
-          </tr>`;
+      const studentGroups = new Map();
+      const getStudentGroup = event => {
+        const key = String(event.studentId || event.student || 'unknown');
+        if (!studentGroups.has(key)) {
+          studentGroups.set(key, { student: event.student || 'Học viên', studentId: event.studentId || '', absences: [], makeups: [] });
+        }
+        return studentGroups.get(key);
+      };
+      visibleAbsences.forEach(event => getStudentGroup(event).absences.push(event));
+      visibleMakeups.forEach(event => getStudentGroup(event).makeups.push(event));
+      const groups = [...studentGroups.values()].sort((left, right) =>
+        String(left.student).localeCompare(String(right.student), 'vi'));
+
+      studentList.innerHTML = groups.length
+        ? groups.map(group => {
+          const absenceDetails = group.absences
+            .sort((left, right) => String(right.date).localeCompare(String(left.date))
+              || String(right.startTime).localeCompare(String(left.startTime)))
+            .map(absence => {
+              const linked = makeups.filter(event =>
+                event.originalEventId === absence.id
+              );
+              const completed = linked.some(event =>
+                ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
+              );
+              const active = linked.some(event =>
+                ['MAKEUP', 'SCHEDULED'].includes(String(event.status || '').toUpperCase())
+              );
+              const makeupStatus = completed
+                ? '<span class="font-bold text-emerald-700">★ Đã học bù</span>'
+                : active
+                  ? '<span class="font-bold text-indigo-700">Đã xếp ca bù</span>'
+                  : '<span class="text-amber-700">Chưa xếp ca bù</span>';
+              const action = completed || active
+                ? '<span class="text-[10px] text-slate-400">—</span>'
+                : `<button type="button" data-schedule-makeup-for="${escapeHtml(absence.studentId)}" data-original-event="${escapeHtml(absence.id)}" class="rounded-lg bg-[#8B1515] px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-red-900">Xếp ca bù</button>`;
+              return `<li class="grid gap-2 rounded-lg border border-red-100 bg-red-50/60 p-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-800">Vắng · ${escapeHtml(displayScheduleWeekDate(new Date(`${absence.date}T12:00:00`)))} · ${escapeHtml(absence.startTime || '')}-${escapeHtml(absence.endTime || '')}</p>
+                  <p class="mt-0.5 text-[10px] text-slate-500">${escapeHtml(absence.teacher || 'Chưa phân công')} · ${makeupStatus}</p>
+                </div>
+                <div class="sm:text-right">${action}</div>
+              </li>`;
+            }).join('');
+          const makeupDetails = group.makeups.map(event => {
+            const status = String(event.status || '').toUpperCase();
+            const label = ['PRESENT', 'COMPLETED'].includes(status)
+              ? '<span class="font-bold text-emerald-700">★ Đã điểm danh</span>'
+              : status === 'ABSENT'
+                ? '<span class="font-bold text-red-700">★ Vắng · Có thể xếp lại</span>'
+                : status === 'CANCELLED' || status === 'SKIPPED'
+                  ? '<span class="text-slate-500">Đã hủy</span>'
+                  : '<span class="font-bold text-indigo-700">★ Đã xếp · Chưa điểm danh</span>';
+            const original = event.originalEventId
+              ? absences.find(item => item.id === event.originalEventId)
+              : null;
+            const originalLabel = original
+              ? displayScheduleWeekDate(new Date(`${original.date}T12:00:00`))
+              : event.originalEventId
+                ? 'Buổi gốc ngoài hạn theo dõi'
+                : 'Đã hết liên kết theo dõi';
+            const action = status === 'ABSENT' && original
+              ? `<button type="button" data-schedule-makeup-for="${escapeHtml(event.studentId)}" data-original-event="${escapeHtml(original.id)}" class="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100">Xếp lại</button>`
+              : '<span class="text-[10px] text-slate-400">—</span>';
+            return `<li class="grid gap-2 rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-800">★ Học bù · ${escapeHtml(displayScheduleWeekDate(new Date(`${event.date}T12:00:00`)))} · ${escapeHtml(event.startTime || '')}-${escapeHtml(event.endTime || '')}</p>
+                <p class="mt-0.5 text-[10px] text-slate-500">${escapeHtml(event.teacher || 'Chưa phân công')} · ${label} · Buổi gốc: ${escapeHtml(originalLabel)}</p>
+              </div>
+              <div class="sm:text-right">${action}</div>
+            </li>`;
+          }).join('');
+          const totalSessions = group.absences.length + group.makeups.length;
+          return `<details class="weekly-makeup-student rounded-xl border border-slate-200 bg-white shadow-sm">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 hover:bg-slate-50">
+              <span class="min-w-0">
+                <strong class="block truncate text-xs text-slate-800">${escapeHtml(group.student)}</strong>
+                <span class="text-[10px] text-slate-500">${escapeHtml(group.studentId)}</span>
+              </span>
+              <span class="flex shrink-0 items-center gap-1.5 text-[10px] font-bold">
+                ${group.absences.length ? `<span class="rounded-full bg-red-100 px-2 py-1 text-red-800">${group.absences.length} vắng</span>` : ''}
+                ${group.makeups.length ? `<span class="rounded-full bg-indigo-100 px-2 py-1 text-indigo-800">${group.makeups.length} bù</span>` : ''}
+                <span class="sr-only">${totalSessions} buổi chi tiết</span>
+                <span aria-hidden="true" class="text-slate-400">⌄</span>
+              </span>
+            </summary>
+            <div class="space-y-3 border-t border-slate-100 p-2.5">
+              ${group.absences.length ? `<div>
+                <h4 class="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-red-800">Buổi vắng</h4>
+                <ul class="space-y-1.5">${absenceDetails}</ul>
+              </div>` : ''}
+              ${group.makeups.length ? `<div>
+                <h4 class="mb-1.5 text-[10px] font-extrabold uppercase tracking-wide text-indigo-800">Các ca học bù</h4>
+                <ul class="space-y-1.5">${makeupDetails}</ul>
+              </div>` : ''}
+            </div>
+          </details>`;
         }).join('')
-        : '<tr><td colspan="6" class="px-3 py-8 text-center text-xs text-slate-500">Chưa có ca học bù.</td></tr>';
+        : `<p class="rounded-xl border border-slate-200 bg-white px-3 py-8 text-center text-xs text-slate-500">${absences.length || makeups.length ? 'Không có kết quả phù hợp.' : 'Không có buổi vắng hoặc ca học bù cần theo dõi.'}</p>`;
     }
 
     function setWeeklyScheduleTrackerVisible(visible) {
