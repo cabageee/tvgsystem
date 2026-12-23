@@ -3494,7 +3494,10 @@
     }
 
     function scheduleIsMakeup(event) {
-      return String(event?.scheduleType || '').toUpperCase() === 'MAKEUP';
+      const status = String(event?.status || '').toUpperCase();
+      return String(event?.scheduleType || '').toUpperCase() === 'MAKEUP'
+        || status === 'MAKEUP'
+        || Boolean(String(event?.originalEventId || '').trim());
     }
 
     function getMakeupTrackerData() {
@@ -3509,7 +3512,17 @@
         && String(event.date || '') >= cutoffKey
         && String(event.date || '') <= today
       );
-      const makeups = events.filter(scheduleIsMakeup);
+      const absenceIds = new Set(absences.map(event => String(event.id || '')));
+      const makeups = events.filter(event => {
+        if (!scheduleIsMakeup(event)) return false;
+        const makeupDate = String(event.date || '');
+        const isInTrackingWindow = makeupDate >= cutoffKey;
+        const isLinkedToTrackedAbsence = Boolean(
+          String(event.originalEventId || '').trim()
+          && absenceIds.has(String(event.originalEventId))
+        );
+        return isInTrackingWindow || isLinkedToTrackedAbsence;
+      });
       return { absences, makeups };
     }
 
