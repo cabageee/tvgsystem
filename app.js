@@ -3534,9 +3534,10 @@
         ['PRESENT', 'COMPLETED'].includes(String(event.status || '').toUpperCase())
       );
       const absenceStudentCount = new Set(absences.map(event => String(event.studentId))).size;
-      const makeupStudentCount = new Set(attendedMakeups.map(event => String(event.studentId))).size;
       const scheduledMakeups = makeups.filter(event =>
-        ['MAKEUP', 'SCHEDULED'].includes(String(event.status || '').toUpperCase())
+        !['PRESENT', 'COMPLETED', 'CANCELLED', 'SKIPPED', 'EXPIRED'].includes(
+          String(event.status || '').toUpperCase()
+        )
       );
       const stats = document.getElementById('weekly-makeup-tracker-stats');
       if (stats) {
@@ -3544,8 +3545,7 @@
           ['Buổi vắng cần theo dõi', absences.length, 'text-red-700'],
           ['Học viên có buổi vắng', absenceStudentCount, 'text-amber-800'],
           ['Ca bù đã xếp', scheduledMakeups.length, 'text-indigo-700'],
-          ['Ca bù đã hoàn tất', attendedMakeups.length, 'text-emerald-700'],
-          ['Học viên đã đi bù', makeupStudentCount, 'text-emerald-700']
+          ['Ca bù đã hoàn tất', attendedMakeups.length, 'text-emerald-700']
         ].map(([label, count, color]) => `
           <div class="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
             <p class="text-[10px] font-semibold text-slate-500">${label}</p>
