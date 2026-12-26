@@ -762,11 +762,34 @@ context.requireSheet_ = () => classTypeUpdateSheet;
 assert.strictEqual(context.updateStudentInfo({ id: 'HV102', classType: 'Full' }).status, 'success');
 assert.strictEqual(classTypeUpdateSheet.rows[1][4], '', 'Saving a legacy class type must clear it from the academic-level cell.');
 assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Saving a class type must write to its dedicated column.');
+assert.strictEqual(context.updateStudentInfo({ id: 'HV102', regDate: '12/08/2026' }).status, 'success');
+assert.strictEqual(classTypeUpdateSheet.rows[1][5], '12/08/2026', 'Editing a profile must persist the registration date.');
 assert.strictEqual(context.updateLevel('HV102', 'Little Fox L2').status, 'success');
 assert.strictEqual(classTypeUpdateSheet.rows[1][4], 'Little Fox L2');
 assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Changing the academic level must preserve the class type.');
 assert.strictEqual(context.updateStudentInfo({ id: 'HV102', classType: 'Thường' }).status, 'success');
 assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Thường', 'A student class type must be switchable from Full to Thường.');
+
+const inactiveHeaders = Array.from({ length: 15 }, (_value, index) => `Column ${index + 1}`);
+inactiveHeaders[0] = 'ID';
+inactiveHeaders[14] = 'Loại lớp';
+const activeProfileSheet = makeSheet([['ID'], ['HV200']]);
+const inactiveProfileSheet = makeSheet([
+  inactiveHeaders,
+  ['HV201', 'Inactive profile', '', '', 'Little Fox L1', '01/01/2025', 'Parent', '0900000000',
+    'Đã đóng', 'Old address', 'Old note', 'old-avatar', 'An', 'Stopped', 'Thường']
+]);
+context.requireSheet_ = name => name === 'ThongTinHocSinh' ? activeProfileSheet : inactiveProfileSheet;
+const inactiveProfileUpdate = context.updateStudentInfo({
+  id: 'HV201',
+  regDate: '12/08/2026',
+  address: 'New address',
+  classType: 'Full'
+});
+assert.strictEqual(inactiveProfileUpdate.status, 'success');
+assert.strictEqual(inactiveProfileSheet.rows[1][5], '12/08/2026');
+assert.strictEqual(inactiveProfileSheet.rows[1][9], 'New address');
+assert.strictEqual(inactiveProfileSheet.rows[1][14], 'Full');
 
 const migrationSheetMap = {};
 const makeMigrationSheet = (name, rows) => {

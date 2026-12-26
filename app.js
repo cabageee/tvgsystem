@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz4VXfz3a1v-8E38zF5w2ieMcgGBHZ6YaOCMRHjcGzonJ3DHG7YkMgrLORgOmogAkGD/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzpXyoM23QiEG_c8WyajfxSS488ShxhjvNbljgAnR3G7tBa8PmGKr0RlJIjoQf0sNeT/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -1337,6 +1337,21 @@
       dayInput.value = match ? match[1] : '';
       monthInput.value = match ? match[2] : '';
       yearInput.value = match ? match[3] : '';
+    }
+
+    function getStudentDateInputValue(id) {
+      const input = document.getElementById(id);
+      if (!input) return '';
+
+      const parts = ['day', 'month', 'year']
+       .map(part => document.getElementById(`${id}-${part}`));
+      if (parts.some(Boolean)) {
+       const values = parts.map((part, index) =>
+         String(part?.value || '').replace(/\D/g, '').slice(0, index === 2 ? 4 : 2)
+       );
+       input.value = values.some(Boolean) ? values.join('/') : '';
+      }
+      return input.value.trim();
     }
 
     function setupStudentDateInput(id) {
@@ -3396,8 +3411,8 @@
       if (!student) return;
       const previousStudent = { ...student };
 
-      const dob = document.getElementById('edit_dob').value.trim();
-      const regDate = document.getElementById('edit_regDate').value.trim();
+      const dob = getStudentDateInputValue('edit_dob');
+      const regDate = getStudentDateInputValue('edit_regDate');
       if (!areStudentDatesValid(dob, regDate)) return;
 
       student.name = document.getElementById('edit_name').value.trim();
