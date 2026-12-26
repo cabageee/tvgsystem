@@ -3371,6 +3371,7 @@
       document.getElementById('edit_avatar_file').value = '';
       document.getElementById('edit-upload-status').innerText = student.avatar ? 'Đang dùng ảnh đại diện hiện tại. Chọn ảnh mới để thay.' : 'Chọn ảnh để tải lên tự động.';
 
+      document.querySelector('#modal-edit-student form').noValidate = true;
       document.getElementById('modal-edit-student').classList.remove('hidden');
     }
 
@@ -3399,6 +3400,7 @@
         ? 'Đang dùng ảnh đại diện hiện tại. Chọn ảnh mới để thay.'
         : 'Chọn ảnh để tải lên tự động.';
 
+      document.querySelector('#modal-edit-student form').noValidate = true;
       document.getElementById('modal-edit-student').classList.remove('hidden');
     }
 
@@ -3410,6 +3412,21 @@
         : studentsData.find(s => s.id === id);
       if (!student) return;
       const previousStudent = { ...student };
+      const requiredProfileFields = [
+        ['edit_name', 'Họ và tên'],
+        ['edit_parentName', 'Tên phụ huynh'],
+        ['edit_parentPhone', 'Số điện thoại'],
+        ['edit_address', 'Địa chỉ']
+      ];
+      const missingField = requiredProfileFields.find(([fieldId]) =>
+        !document.getElementById(fieldId).value.trim()
+      );
+      if (missingField) {
+        const field = document.getElementById(missingField[0]);
+        showToast(`Vui lòng nhập ${missingField[1]}.`, 'error');
+        field.focus();
+        return;
+      }
 
       const dob = getStudentDateInputValue('edit_dob');
       const regDate = getStudentDateInputValue('edit_regDate');
@@ -3432,6 +3449,13 @@
       }
 
       const isInactiveEdit = editingInactiveStudentIndex >= 0;
+      const form = e.currentTarget;
+      const saveButton = form.querySelector('button[type="submit"]');
+      const originalButtonText = saveButton.textContent;
+      if (saveButton.disabled) return;
+      saveButton.disabled = true;
+      saveButton.textContent = 'Đang lưu...';
+      form.setAttribute('aria-busy', 'true');
 
       try {
         const updates = { id: student.id };
@@ -3453,6 +3477,10 @@
         editingInactiveStudentIndex = isInactiveEdit ? inactiveStudentsData.indexOf(student) : -1;
         updateAllViews();
         showToast(`✕ Không thể cập nhật hồ sơ lên Google Sheet: ${err.message}`, "error");
+      } finally {
+        saveButton.disabled = false;
+        saveButton.textContent = originalButtonText;
+        form.removeAttribute('aria-busy');
       }
     }
 
