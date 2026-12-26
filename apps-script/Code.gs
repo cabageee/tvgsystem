@@ -85,7 +85,7 @@ function ensureStudentScheduleColumn_(sheet) {
 }
 
 function scheduleStoreRead_(studentValues) {
-  const sheet = requireSheet_(TAB.STUDENTS);
+  let sheet = requireSheet_(TAB.STUDENTS);
   const column = ensureStudentScheduleColumn_(sheet);
   const rows = Array.isArray(studentValues)
     ? studentValues.slice(1).map(row => row.slice(0, column))
@@ -124,7 +124,7 @@ function scheduleStoreRead_(studentValues) {
 }
 
 function scheduleStoreWriteStudent_(studentId, records) {
-  const sheet = requireSheet_(TAB.STUDENTS);
+  let sheet = requireSheet_(TAB.STUDENTS);
   const studentRow = findRowById(sheet, studentId);
   if (!studentRow) throw new Error(`Không tìm thấy học viên ${studentId} để lưu lịch.`);
   const column = ensureStudentScheduleColumn_(sheet);
@@ -4128,22 +4128,36 @@ function updateStudentInfo(student) {
     };
   }
 
-  const sheet = requireSheet_(TAB.STUDENTS);
-  const row = findRowById(sheet, student.id);
+  let sheet = requireSheet_(TAB.STUDENTS);
+  let row = findRowById(sheet, student.id);
+  let inactiveMode = false;
 
   if (!row) {
-    return {
-      status: 'error',
-      message: 'Không tìm thấy học viên'
-    };
+    const inactiveSheet = requireSheet_(TAB.INACTIVE);
+    row = findRowById(inactiveSheet, student.id);
+    if (row) {
+      inactiveMode = true;
+      sheet = inactiveSheet;
+    } else {
+      return {
+        status: 'error',
+        message: 'Không tìm thấy học viên'
+      };
+    }
   }
 
   const values = sheet.getRange(row, 1, 1, 13).getValues()[0];
-  const fields = [
-    ['name', 1], ['dob', 2], ['gender', 3], ['level', 4], ['regDate', 5],
-    ['parentName', 6], ['parentPhone', 7], ['address', 8], ['feeStatus', 9],
-    ['note', 10], ['avatar', 11], ['assistants', 12]
-  ];
+  const fields = inactiveMode
+    ? [
+        ['name', 1], ['dob', 2], ['gender', 3], ['level', 4], ['regDate', 5],
+        ['parentName', 6], ['parentPhone', 7], ['feeStatus', 8], ['address', 9],
+        ['note', 10], ['avatar', 11], ['assistants', 12]
+      ]
+    : [
+        ['name', 1], ['dob', 2], ['gender', 3], ['level', 4], ['regDate', 5],
+        ['parentName', 6], ['parentPhone', 7], ['address', 8], ['feeStatus', 9],
+        ['note', 10], ['avatar', 11], ['assistants', 12]
+      ];
   fields.forEach(([key, index]) => {
     if (!Object.prototype.hasOwnProperty.call(student, key)) return;
     if (key === 'feeStatus') values[index] = normalizeFeeStatus(student[key]);
@@ -4155,11 +4169,10 @@ function updateStudentInfo(student) {
     if (student.classType && !classType) {
       return { status: 'error', message: 'Loại lớp không hợp lệ.' };
     }
-    if (!Object.prototype.hasOwnProperty.call(student, 'level')
-      && normalizeStudentClassType_(values[4])) {
-      values[4] = '';
-    }
-    sheet.getRange(row, ensureStudentClassTypeColumn_(sheet)).setValue(classType);
+    const classTypeColumn = inactiveMode
+      ? ensureStudentClassTypeColumn_(sheet, 15)
+      : ensureStudentClassTypeColumn_(sheet);
+    sheet.getRange(row, classTypeColumn).setValue(classType);
   }
   sheet.getRange(row, 1, 1, 13).setValues([values]);
 

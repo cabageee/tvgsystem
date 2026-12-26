@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyRicdtkDKWPNNb9vlypmrEdovGoVO4iV-ERqYOiA10mO1psOlz0rWqB-P-M1mlvr78/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz4VXfz3a1v-8E38zF5w2ieMcgGBHZ6YaOCMRHjcGzonJ3DHG7YkMgrLORgOmogAkGD/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -413,6 +413,7 @@
     let teacherTrackerTasks = [];
     let teacherProgressReportTaskId = '';
     let studentsData = [], inactiveStudentsData = [];
+    let editingInactiveStudentIndex = -1;
     let currentReportStudent = null;
     let activeSessionEditor = null;
     let uiEmojisUpgraded = false;
@@ -3146,6 +3147,7 @@
           <td class="p-3 text-center text-slate-500 font-mono">${escapeHtml(formatDisplayDate(s.regDate) || '---')}</td>
           <td class="p-3 text-slate-600 italic">${s.note || 'Không có lý do'}</td>
           <td class="p-3 text-center action-cell">
+            <button onclick="openEditInactiveStudentModal(${idx})" class="action-button action-button--warning">${renderUiIcon('edit')} Sửa</button>
             <button onclick="restoreInactiveStudent(${idx})" class="action-button action-button--success">${renderUiIcon('restore')} Khôi phục</button>
           </td>
         </tr>`).join('');
@@ -3332,6 +3334,7 @@
     }
 
     function openEditStudentModal(idx) {
+      editingInactiveStudentIndex = -1;
       const student = studentsData[idx];
       if (!student) return;
 
@@ -3356,10 +3359,40 @@
       document.getElementById('modal-edit-student').classList.remove('hidden');
     }
 
+    function openEditInactiveStudentModal(idx) {
+      const student = inactiveStudentsData[idx];
+      if (!student) return;
+      editingInactiveStudentIndex = idx;
+
+      document.getElementById('edit_id').value = student.id;
+      document.getElementById('edit_id_display').value = student.id;
+      document.getElementById('edit_name').value = student.name || '';
+      setStudentDateInputValue('edit_dob', student.dob);
+      document.getElementById('edit_gender').value = student.gender || 'Nam';
+      document.getElementById('edit_level').value = student.level || '';
+      document.getElementById('edit_class_type').value = student.classType || '';
+      setStudentDateInputValue('edit_regDate', student.regDate);
+      document.getElementById('edit_parentName').value = student.parentName || '';
+      document.getElementById('edit_parentPhone').value = student.parentPhone || student.phone || '';
+      document.getElementById('edit_feeStatus').value = student.feeStatus || 'Chưa đóng';
+      document.getElementById('edit_address').value = student.address || '';
+      document.getElementById('edit_note').value = student.note || '';
+      document.getElementById('edit_avatar').value = student.avatar || '';
+      setAvatarImage(document.getElementById('edit-avatar-preview'), student.avatar);
+      document.getElementById('edit_avatar_file').value = '';
+      document.getElementById('edit-upload-status').innerText = student.avatar
+        ? 'Đang dùng ảnh đại diện hiện tại. Chọn ảnh mới để thay.'
+        : 'Chọn ảnh để tải lên tự động.';
+
+      document.getElementById('modal-edit-student').classList.remove('hidden');
+    }
+
     async function handleEditStudentSubmit(e) {
       e.preventDefault();
       const id = document.getElementById('edit_id').value;
-      const student = studentsData.find(s => s.id === id);
+      const student = editingInactiveStudentIndex >= 0
+        ? inactiveStudentsData[editingInactiveStudentIndex]
+        : studentsData.find(s => s.id === id);
       if (!student) return;
       const previousStudent = { ...student };
 
@@ -3379,10 +3412,11 @@
       student.address = document.getElementById('edit_address').value.trim();
       student.note = document.getElementById('edit_note').value.trim();
       student.avatar = document.getElementById('edit_avatar').value || DEFAULT_AVATAR;
+      if (editingInactiveStudentIndex >= 0) {
+        student.phone = student.parentPhone;
+      }
 
-      closeModal('modal-edit-student');
-      updateAllViews();
-      showToast(`Đã cập nhật học viên ${student.name}`);
+      const isInactiveEdit = editingInactiveStudentIndex >= 0;
 
       try {
         const updates = { id: student.id };
@@ -3390,12 +3424,20 @@
           .forEach(key => {
             if (student[key] !== previousStudent[key]) updates[key] = student[key];
           });
-        await apiCall('updateStudentInfo', { student: updates });
+        const result = await apiCall('updateStudentInfo', { student: updates });
+        if (!result || result.status !== 'success') {
+          throw new Error(result?.message || 'Google Sheet không xác nhận đã cập nhật hồ sơ.');
+        }
+        closeModal('modal-edit-student');
+        editingInactiveStudentIndex = -1;
+        updateAllViews();
+        showToast(`Đã cập nhật hồ sơ học viên ${student.name} vào Google Sheet`);
         void refreshDataAfterMutation();
       } catch (err) {
         Object.assign(student, previousStudent);
+        editingInactiveStudentIndex = isInactiveEdit ? inactiveStudentsData.indexOf(student) : -1;
         updateAllViews();
-        showToast("✕ Lỗi đồng bộ Google Sheet", "error");
+        showToast(`✕ Không thể cập nhật hồ sơ lên Google Sheet: ${err.message}`, "error");
       }
     }
 

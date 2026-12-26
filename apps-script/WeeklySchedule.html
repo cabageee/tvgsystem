@@ -89,41 +89,16 @@
               <h2 id="weekly-makeup-tracker-title" class="mt-1 text-lg font-extrabold text-slate-900">Buổi vắng &amp; học bù</h2>
               <p class="mt-1 text-xs text-slate-500">Buổi học bù chỉ được tính hoàn tất sau khi điểm danh có mặt.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="weekly-makeup-controls flex flex-wrap items-center gap-2">
               <input id="weekly-makeup-search" type="search" aria-label="Tìm học viên hoặc trợ giảng" placeholder="Tìm học viên..." class="min-h-9 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-amber-500">
               <button id="weekly-makeup-refresh" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Làm mới</button>
               <button id="weekly-makeup-tracker-back" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">← Quay lại lịch tuần</button>
             </div>
           </div>
-          <div id="weekly-makeup-tracker-stats" class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5" aria-live="polite"></div>
-          <section class="rounded-xl border border-slate-200 bg-white">
-            <div class="border-b border-slate-100 px-3 py-3">
-              <h3 class="text-sm font-bold text-slate-800">Danh sách buổi vắng cần theo dõi</h3>
-              <p class="mt-1 text-[11px] text-slate-500">Mỗi buổi vắng được theo dõi riêng; lịch và điểm danh gốc vẫn được giữ lại sau ngày thứ 37.</p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[760px] text-left text-xs">
-                <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                  <tr><th class="px-3 py-2">Học viên</th><th class="px-3 py-2">Buổi vắng</th><th class="px-3 py-2">Trợ giảng</th><th class="px-3 py-2">Tình trạng học bù</th><th class="px-3 py-2 text-right">Thao tác</th></tr>
-                </thead>
-                <tbody id="weekly-makeup-absence-rows"></tbody>
-              </table>
-            </div>
-          </section>
-          <section class="rounded-xl border border-slate-200 bg-white">
-            <div class="border-b border-slate-100 px-3 py-3">
-              <h3 class="text-sm font-bold text-slate-800">Các ca học bù đã xếp</h3>
-              <p class="mt-1 text-[11px] text-slate-500">Dấu ★ nhận biết ca bù trên lịch; ca đã diễn ra chỉ được tính khi điểm danh có mặt.</p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[680px] text-left text-xs">
-                <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                  <tr><th class="px-3 py-2">Học viên</th><th class="px-3 py-2">Ngày &amp; giờ bù</th><th class="px-3 py-2">Trợ giảng</th><th class="px-3 py-2">Trạng thái</th><th class="px-3 py-2">Buổi gốc</th><th class="px-3 py-2 text-right">Thao tác</th></tr>
-                </thead>
-                <tbody id="weekly-makeup-event-rows"></tbody>
-              </table>
-            </div>
-          </section>
+          <div id="weekly-makeup-tracker-stats" class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4" aria-live="polite"></div>
+          <div class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+            <div id="weekly-makeup-student-list" class="pr-1" aria-live="polite"></div>
+          </div>
         </section>
         <div id="weekly-schedule-class-modal" class="hidden fixed inset-0 z-[60] overflow-y-auto bg-slate-950/60 p-3 sm:p-5" aria-hidden="true">
           <div class="flex min-h-full items-center justify-center">
@@ -218,6 +193,18 @@
         </div>
       </section>
     </div>
+  </div>
+  <div id="modal-weekly-makeup-student" class="hidden">
+    <section class="weekly-makeup-dialog flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <header class="flex items-start justify-between gap-3 bg-[#8B1515] px-4 py-3 text-white">
+        <div class="min-w-0">
+          <h2 id="weekly-makeup-student-modal-title" class="truncate text-sm font-extrabold">Chi tiết học viên</h2>
+          <p id="weekly-makeup-student-modal-subtitle" class="mt-1 text-[11px] text-amber-100"></p>
+        </div>
+        <button type="button" onclick="closeModal('modal-weekly-makeup-student')" aria-label="Đóng chi tiết học viên" class="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-bold hover:bg-white/20">×</button>
+      </header>
+      <div id="weekly-makeup-student-modal-content" class="weekly-makeup-dialog-content space-y-3 overflow-y-auto p-3 sm:p-4"></div>
+    </section>
   </div>
   <script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>
 <?!= include('SharedScript'); ?>
