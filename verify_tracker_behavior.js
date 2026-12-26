@@ -652,11 +652,22 @@ context.trackerActor_ = token => {
 const addedStudentApiResult = context.handleApiAction({
   action: 'addStudent',
   token: 'valid-token',
-  student: { id: 'HV900', name: 'Học viên kiểm tra', level: 'Little Fox L1', classType: 'Combo', assistants: ['Người khác'] }
+  student: {
+    id: 'HV900', name: 'Học viên kiểm tra', dob: '10/05/2018', regDate: '12/08/2026',
+    level: 'Little Fox L1', classType: 'Combo', assistants: ['Người khác']
+  }
 });
 assert.strictEqual(addedStudentApiResult.status, 'success', 'Teachers must be allowed to add students through the API.');
 assert.strictEqual(addedStudentApiResult.studentId, 'HV002', 'Student IDs must be assigned sequentially by the backend, ignoring client IDs.');
 assert.strictEqual(createdStudentRow[0], 'HV002');
+assert.strictEqual(Object.prototype.toString.call(createdStudentRow[2]), '[object Date]', 'New student birth dates must be written as Date values.');
+assert.strictEqual(createdStudentRow[2].getFullYear(), 2018);
+assert.strictEqual(createdStudentRow[2].getMonth(), 4);
+assert.strictEqual(createdStudentRow[2].getDate(), 10);
+assert.strictEqual(Object.prototype.toString.call(createdStudentRow[5]), '[object Date]', 'New student registration dates must be written as Date values.');
+assert.strictEqual(createdStudentRow[5].getFullYear(), 2026);
+assert.strictEqual(createdStudentRow[5].getMonth(), 7);
+assert.strictEqual(createdStudentRow[5].getDate(), 12);
 assert.strictEqual(createdStudentRow[4], 'Little Fox L1');
 assert.strictEqual(createdStudentRow[13], 'Combo', 'The academic level and class type must be stored separately.');
 assert.strictEqual(createdStudentRow[12], 'An', 'A teacher-created student must be assigned to that teacher, ignoring client-supplied assistants.');
@@ -763,7 +774,11 @@ assert.strictEqual(context.updateStudentInfo({ id: 'HV102', classType: 'Full' })
 assert.strictEqual(classTypeUpdateSheet.rows[1][4], '', 'Saving a legacy class type must clear it from the academic-level cell.');
 assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Saving a class type must write to its dedicated column.');
 assert.strictEqual(context.updateStudentInfo({ id: 'HV102', regDate: '12/08/2026' }).status, 'success');
-assert.strictEqual(classTypeUpdateSheet.rows[1][5], '12/08/2026', 'Editing a profile must persist the registration date.');
+const updatedRegistrationDate = classTypeUpdateSheet.rows[1][5];
+assert.strictEqual(Object.prototype.toString.call(updatedRegistrationDate), '[object Date]', 'Edited registration dates must be written as Date values.');
+assert.strictEqual(updatedRegistrationDate.getFullYear(), 2026);
+assert.strictEqual(updatedRegistrationDate.getMonth(), 7);
+assert.strictEqual(updatedRegistrationDate.getDate(), 12);
 assert.strictEqual(context.updateLevel('HV102', 'Little Fox L2').status, 'success');
 assert.strictEqual(classTypeUpdateSheet.rows[1][4], 'Little Fox L2');
 assert.strictEqual(classTypeUpdateSheet.rows[1][13], 'Full', 'Changing the academic level must preserve the class type.');
@@ -787,7 +802,10 @@ const inactiveProfileUpdate = context.updateStudentInfo({
   classType: 'Full'
 });
 assert.strictEqual(inactiveProfileUpdate.status, 'success');
-assert.strictEqual(inactiveProfileSheet.rows[1][5], '12/08/2026');
+assert.strictEqual(Object.prototype.toString.call(inactiveProfileSheet.rows[1][5]), '[object Date]');
+assert.strictEqual(inactiveProfileSheet.rows[1][5].getFullYear(), 2026);
+assert.strictEqual(inactiveProfileSheet.rows[1][5].getMonth(), 7);
+assert.strictEqual(inactiveProfileSheet.rows[1][5].getDate(), 12);
 assert.strictEqual(inactiveProfileSheet.rows[1][9], 'New address');
 assert.strictEqual(inactiveProfileSheet.rows[1][14], 'Full');
 

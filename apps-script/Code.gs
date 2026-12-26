@@ -85,7 +85,7 @@ function ensureStudentScheduleColumn_(sheet) {
 }
 
 function scheduleStoreRead_(studentValues) {
-  let sheet = requireSheet_(TAB.STUDENTS);
+  const sheet = requireSheet_(TAB.STUDENTS);
   const column = ensureStudentScheduleColumn_(sheet);
   const rows = Array.isArray(studentValues)
     ? studentValues.slice(1).map(row => row.slice(0, column))
@@ -124,7 +124,7 @@ function scheduleStoreRead_(studentValues) {
 }
 
 function scheduleStoreWriteStudent_(studentId, records) {
-  let sheet = requireSheet_(TAB.STUDENTS);
+  const sheet = requireSheet_(TAB.STUDENTS);
   const studentRow = findRowById(sheet, studentId);
   if (!studentRow) throw new Error(`Không tìm thấy học viên ${studentId} để lưu lịch.`);
   const column = ensureStudentScheduleColumn_(sheet);
@@ -3930,10 +3930,10 @@ function addStudent(student, actor) {
   const studentRow = [
     id,
     student.name || '',
-    student.dob || '',
+    parseStudentDateForSheet_(student.dob, 'Ngày sinh'),
     student.gender || '',
     student.level || '',
-    student.regDate || '',
+    parseStudentDateForSheet_(student.regDate, 'Ngày đăng ký'),
     student.parentName || '',
     student.parentPhone || '',
     student.address || '',
@@ -4120,6 +4120,42 @@ function updateAssistants(studentId, assistants) {
   };
 }
 
+function parseStudentDateForSheet_(value, fieldLabel) {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new Error(`${fieldLabel} không hợp lệ.`);
+    }
+    return value;
+  }
+
+  const text = String(value || '').trim();
+  if (!text) return '';
+
+  let year;
+  let month;
+  let day;
+  let match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (match) {
+    day = Number(match[1]);
+    month = Number(match[2]);
+    year = Number(match[3]);
+  } else {
+    match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!match) throw new Error(`${fieldLabel} không hợp lệ.`);
+    year = Number(match[1]);
+    month = Number(match[2]);
+    day = Number(match[3]);
+  }
+
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(12, 0, 0, 0);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    throw new Error(`${fieldLabel} không hợp lệ.`);
+  }
+  return date;
+}
+
 function updateStudentInfo(student) {
   if (!student || !student.id) {
     return {
@@ -4134,16 +4170,16 @@ function updateStudentInfo(student) {
 
   if (!row) {
     const inactiveSheet = requireSheet_(TAB.INACTIVE);
-    row = findRowById(inactiveSheet, student.id);
-    if (row) {
-      inactiveMode = true;
-      sheet = inactiveSheet;
-    } else {
+    const inactiveRow = findRowById(inactiveSheet, student.id);
+    if (!inactiveRow) {
       return {
         status: 'error',
         message: 'Không tìm thấy học viên'
       };
     }
+    sheet = inactiveSheet;
+    inactiveMode = true;
+    row = inactiveRow;
   }
 
   const values = sheet.getRange(row, 1, 1, 13).getValues()[0];
@@ -4162,12 +4198,18 @@ function updateStudentInfo(student) {
     if (!Object.prototype.hasOwnProperty.call(student, key)) return;
     if (key === 'feeStatus') values[index] = normalizeFeeStatus(student[key]);
     else if (key === 'assistants') values[index] = splitAssistants(student[key]).join(', ');
+    else if (key === 'dob' || key === 'regDate') {
+      values[index] = parseStudentDateForSheet_(student[key], key === 'dob' ? 'Ngày sinh' : 'Ngày đăng ký');
+    }
     else values[index] = student[key] || '';
   });
   if (Object.prototype.hasOwnProperty.call(student, 'classType')) {
     const classType = normalizeStudentClassType_(student.classType);
     if (student.classType && !classType) {
       return { status: 'error', message: 'Loại lớp không hợp lệ.' };
+    }
+    if (!Object.prototype.hasOwnProperty.call(student, 'level') && normalizeStudentClassType_(values[4])) {
+      values[4] = '';
     }
     const classTypeColumn = inactiveMode
       ? ensureStudentClassTypeColumn_(sheet, 15)
@@ -4312,11 +4354,11 @@ function restoreStudent(student) {
   );
   const restoredStudent = {
     name: String(valueOr(1, student.name) || ''),
-    dob: formatCell(valueOr(2, student.dob)),
+    dob: parseStudentDateForSheet_(formatCell(valueOr(2, student.dob)), 'Ngày sinh'),
     gender: String(valueOr(3, student.gender) || ''),
     level: classFields.level,
     classType: classFields.classType,
-    regDate: formatCell(valueOr(5, student.regDate)),
+    regDate: parseStudentDateForSheet_(formatCell(valueOr(5, student.regDate)), 'Ngày đăng ký'),
     parentName: String(valueOr(6, student.parentName) || ''),
     parentPhone: String(valueOr(7, student.parentPhone || student.phone) || ''),
     address: String(valueOr(9, student.address) || ''),
