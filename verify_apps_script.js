@@ -118,11 +118,33 @@ assert(
   paymentIndexPage.includes('id="page-payment-history"')
     && paymentIndexPage.includes('id="payment-history-body"')
     && paymentIndexPage.includes('Theo dõi tháng đã đóng')
-    && paymentIndexPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
+    && !paymentIndexPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
+    && paymentIndexPage.includes('onclick="resetPaymentHistoryFilters()"')
+    && paymentIndexPage.includes('id="payment-history-status" class="sr-only"')
     && teacherAttendancePage.includes('id="page-payment-history"')
     && teacherAttendancePage.includes('Theo dõi tháng đã đóng')
+    && !teacherAttendancePage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
+    && !sharedScript.includes('Hiển thị ${result.students.length} học viên')
+    && sharedScript.includes('function resetPaymentHistoryFilters()')
     && sharedScript.includes("currentUserRole === 'teacher' ? [currentUserName]"),
-  'Both role-specific app pages must expose student-oriented payment tracking with the assistant-scoped filter.'
+  'Payment history must have the updated filter UI without the removed helper text or visible record count.'
+);
+const resetPaymentFiltersSource = sharedScript.match(/function resetPaymentHistoryFilters\(\) \{[\s\S]*?\n    \}/);
+assert(resetPaymentFiltersSource, 'Payment history must expose its filter reset action.');
+let resetFiltersRendered = false;
+const paymentFilterElements = Object.fromEntries(
+  ['payment-filter-student', 'payment-filter-assistant', 'payment-filter-from', 'payment-filter-to']
+    .map(id => [id, { value: 'filled' }])
+);
+new Function(
+  'document',
+  'renderPaymentHistory',
+  `${resetPaymentFiltersSource[0]}\nreturn resetPaymentHistoryFilters();`
+)({ getElementById: id => paymentFilterElements[id] }, () => { resetFiltersRendered = true; });
+assert(
+  Object.values(paymentFilterElements).every(filter => filter.value === '')
+    && resetFiltersRendered,
+  'Resetting payment filters must clear all fields and rerender the table.'
 );
 const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHistory\(\) \{[\s\S]*?\n    \}/);
 const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
@@ -196,8 +218,15 @@ assert.deepStrictEqual(
 assert(
   sharedScript.includes('Array.from({ length: 12 }')
     && sharedScript.includes('Tháng ${index + 1}')
-    && sharedScript.includes('data-payment-detail="${paymentIndex}"'),
-  'Payment history must render one student row across twelve month columns with clickable paid dates.'
+    && sharedScript.includes('data-payment-detail="${paymentIndex}"')
+    && sharedScript.includes('payment-history-mobile-months')
+    && sharedScript.includes('payment-history-desktop hidden md:block')
+    && sharedStyles.includes('.payment-history-scroll::-webkit-scrollbar')
+    && sharedStyles.includes('overflow-x: scroll;')
+    && sharedStyles.includes('.payment-history-mobile-months')
+    && sharedStyles.includes('.payment-history-mobile { display: none; }')
+    && sharedStyles.includes('.payment-history-desktop { display: none; }'),
+  'Payment history must provide clickable monthly records in a desktop table and a responsive mobile layout with a visible desktop scrollbar.'
 );
 assert(
   sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),

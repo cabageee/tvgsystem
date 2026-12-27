@@ -4577,3 +4577,127 @@
         transition: none;
       }
     }
+
+    .payment-history-scroll {
+      width: 100%;
+      overflow-x: scroll;
+      overflow-y: hidden;
+      overscroll-behavior-x: contain;
+      scrollbar-gutter: stable;
+      scrollbar-width: auto;
+      scrollbar-color: #64748b #e2e8f0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .payment-history-scroll::-webkit-scrollbar {
+      display: block;
+      height: 14px;
+    }
+    .payment-history-scroll::-webkit-scrollbar-track {
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+    .payment-history-scroll::-webkit-scrollbar-thumb {
+      min-width: 48px;
+      border: 3px solid #e2e8f0;
+      border-radius: 999px;
+      background: #64748b;
+    }
+    .payment-history-scroll::-webkit-scrollbar-thumb:hover { background: #047857; }
+    .payment-history-desktop table { table-layout: fixed; }
+    .payment-history-mobile {
+      display: grid;
+      gap: 12px;
+      padding: 12px;
+      background: #f8fafc;
+    }
+    .payment-history-mobile-student {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 2px 7px rgba(15, 23, 42, .045);
+    }
+    .payment-history-mobile-student-header {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 11px;
+    }
+    .payment-history-mobile-student-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .payment-history-mobile-student-meta span {
+      max-width: 100%;
+      padding: 4px 8px;
+      overflow: hidden;
+      border-radius: 7px;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 700;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .payment-history-mobile-months {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 12px;
+    }
+    .payment-history-mobile-month {
+      min-width: 0;
+      min-height: 68px;
+      padding: 7px 5px;
+      border: 1px solid #e2e8f0;
+      border-radius: 11px;
+      background: #f8fafc;
+      text-align: center;
+    }
+    .payment-history-mobile-month.is-paid {
+      border-color: #a7f3d0;
+      background: #ecfdf5;
+    }
+    .payment-history-mobile-month-label {
+      display: block;
+      margin-bottom: 5px;
+      color: #64748b;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+    .payment-history-mobile-month-dates {
+      display: flex;
+      min-height: 34px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: #cbd5e1;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .payment-history-mobile-month .payment-history-date-button {
+      min-height: 36px;
+      padding: 5px 3px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    @media (min-width: 768px) {
+      .payment-history-mobile { display: none; }
+    }
+    @media (max-width: 767px) {
+      .payment-history-desktop { display: none; }
+    }
+    @media (min-width: 480px) and (max-width: 767px) {
+      .payment-history-mobile-months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (max-width: 380px) {
+      .payment-history-mobile { gap: 9px; padding: 9px; }
+      .payment-history-mobile-student { padding: 10px; }
+      .payment-history-mobile-months { gap: 5px; }
+      .payment-history-mobile-month { min-height: 64px; padding: 6px 3px; }
+    }
