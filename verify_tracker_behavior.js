@@ -722,19 +722,23 @@ function makeSheet(rows) {
           while (this.rows[row - 1].length < column) this.rows[row - 1].push('');
           this.rows[row - 1][column - 1] = value;
         },
-        getValues: () => this.rows.slice(row - 1, row - 1 + (numRows || 1))
-          .map(values => Array.from(
+        getValues: () => Array.from({ length: numRows || 1 }, (_value, rowIndex) => {
+          const values = this.rows[row - 1 + rowIndex] || [];
+          return Array.from(
             { length: numColumns || Math.max(values.length - column + 1, 1) },
-            (_value, index) => values[column - 1 + index] || ''
-          )),
+            (_cell, index) => values[column - 1 + index] || ''
+          );
+        }),
         setValues: values => values.forEach((newRow, rowIndex) => {
+          while (this.rows.length <= row - 1 + rowIndex) this.rows.push([]);
           while (this.rows[row - 1 + rowIndex].length < column + newRow.length - 1) {
             this.rows[row - 1 + rowIndex].push('');
           }
           newRow.forEach((value, columnIndex) => {
             this.rows[row - 1 + rowIndex][column - 1 + columnIndex] = value;
           });
-        })
+        }),
+        setNumberFormat() {}
       };
     },
     appendRow(row) {
@@ -749,6 +753,55 @@ function makeSheet(rows) {
     }
   };
 }
+
+const paymentHeaders = [
+  'paid_at', 'student_id', 'student_name', 'assistant_name', 'academic_level',
+  'class_type', 'payment_method', 'receipt_url', 'recorded_by', 'note'
+];
+const paymentStudentHeader = Array(14).fill('');
+paymentStudentHeader[0] = 'ID';
+paymentStudentHeader[12] = 'Trợ Giảng';
+const paymentStudentA = Array(14).fill('');
+paymentStudentA[0] = 'HV901';
+paymentStudentA[1] = 'Học viên An';
+paymentStudentA[12] = 'An';
+const paymentStudentB = Array(14).fill('');
+paymentStudentB[0] = 'HV902';
+paymentStudentB[1] = 'Học viên Bình';
+paymentStudentB[12] = 'Bình';
+const paymentAccessStudents = makeSheet([paymentStudentHeader, paymentStudentA, paymentStudentB]);
+const paymentAccessSheet = makeSheet([
+  paymentHeaders,
+  ['2026-12-01', 'HV901', 'Học viên An', 'An', 'L1', 'Thường', 'Tiền mặt', 'receipt-a', 'An', ''],
+  ['2026-12-02', 'HV902', 'Học viên Bình', 'Bình', 'L2', 'Full', 'Chuyển khoản', 'receipt-b', 'Bình', '']
+]);
+const originalPaymentAccessRequireSheet = context.requireSheet_;
+context.requireSheet_ = name => name === 'Payments'
+  ? paymentAccessSheet
+  : name === 'ThongTinHocSinh'
+    ? paymentAccessStudents
+    : null;
+assert.deepStrictEqual(
+  Array.from(context.getPayments_({ role: 'teacher', name: 'An' }).payments, payment => payment.studentId),
+  ['HV901'],
+  'Teachers must only receive payment history for students currently assigned to them.'
+);
+assert.strictEqual(
+  context.getPayments_({ role: 'manager', name: 'Manager' }).payments.length,
+  2,
+  'Managers must receive payment history for every student.'
+);
+assert.strictEqual(
+  context.getPayments_({ role: 'director', name: 'Director' }).payments.length,
+  2,
+  'Directors must receive payment history for every student.'
+);
+assert.strictEqual(
+  context.dispatchApiAction_({ action: 'processPayment' }, { role: 'director', name: 'Director' }).status,
+  'error',
+  'A payment API request without receipt details must not renew a student.'
+);
+context.requireSheet_ = originalPaymentAccessRequireSheet;
 
 const classTypeHeaders = Array.from({ length: 14 }, (_value, index) => `Column ${index + 1}`);
 classTypeHeaders[0] = 'ID';
@@ -1814,6 +1867,83 @@ assert.strictEqual(
 );
 context.getSpreadsheet = paymentOriginalGetSpreadsheet;
 context.requireSheet_ = originalPaymentRequireSheet;
+
+const receiptStudentHeaders = Array(14).fill('');
+receiptStudentHeaders[0] = 'ID';
+receiptStudentHeaders[4] = 'Cấp Độ';
+receiptStudentHeaders[12] = 'Trợ Giảng';
+receiptStudentHeaders[13] = 'Loại lớp';
+const receiptStudentValues = Array(14).fill('');
+receiptStudentValues[0] = 'HV600';
+receiptStudentValues[1] = 'Học viên thanh toán';
+receiptStudentValues[4] = 'L1';
+receiptStudentValues[9] = 'Chưa đóng';
+receiptStudentValues[12] = 'An';
+receiptStudentValues[13] = 'Thường';
+const receiptStudentSheet = makeSheet([receiptStudentHeaders, receiptStudentValues]);
+const receiptAttendanceSheet = makeSheet([
+  Array(43).fill(''),
+  ['HV600', 'Học viên thanh toán', '27/12/2026', ...Array(40).fill('')]
+]);
+const receiptPaymentSheet = makeSheet([paymentHeaders.slice()]);
+const receiptOriginalRequireSheet = context.requireSheet_;
+const receiptOriginalGetPaymentFolder = context.getPaymentReceiptFolder_;
+const receiptOriginalDriveApp = context.DriveApp;
+const receiptFolderId = 'private-payment-folder';
+const receiptUrl = 'https://drive.google.com/file/d/receiptFile_01/view';
+context.requireSheet_ = name => name === 'ThongTinHocSinh'
+  ? receiptStudentSheet
+  : name === 'DiemDanh'
+    ? receiptAttendanceSheet
+    : name === 'Payments'
+      ? receiptPaymentSheet
+      : null;
+context.getPaymentReceiptFolder_ = () => ({ getId: () => receiptFolderId });
+context.DriveApp = {
+  getFileById: fileId => {
+    assert.strictEqual(fileId, 'receiptFile_01');
+    let hasParent = true;
+    return {
+      getMimeType: () => 'image/jpeg',
+      getParents: () => ({
+        hasNext: () => hasParent,
+        next: () => {
+          hasParent = false;
+          return { getId: () => receiptFolderId };
+        }
+      })
+    };
+  }
+};
+const paymentWithReceipt = context.processPayment(
+  'HV600',
+  12,
+  0,
+  {
+    paidAt: '2026-12-27',
+    paymentMethod: 'Tiền mặt',
+    receiptUrl,
+    note: 'Đã nhận biên nhận'
+  },
+  { role: 'manager', name: 'Manager' }
+);
+assert.strictEqual(paymentWithReceipt.status, 'success');
+assert.strictEqual(receiptPaymentSheet.rows.length, 2, 'A successful renewal must append one payment history row.');
+assert.strictEqual(receiptPaymentSheet.rows[1][1], 'HV600');
+assert.strictEqual(receiptPaymentSheet.rows[1][3], 'An');
+assert.strictEqual(receiptPaymentSheet.rows[1][6], 'Tiền mặt');
+assert.strictEqual(receiptPaymentSheet.rows[1][7], receiptUrl);
+assert.strictEqual(receiptPaymentSheet.rows[1][8], 'Manager');
+assert.strictEqual(receiptPaymentSheet.rows[1][9], 'Đã nhận biên nhận');
+assert.strictEqual(
+  Object.prototype.toString.call(receiptPaymentSheet.rows[1][0]),
+  '[object Date]',
+  'Payment dates must retain a full year value for filtering.'
+);
+assert(!receiptPaymentSheet.rows[1].some(value => typeof value === 'number'), 'Payment history must not record package counts or amounts.');
+context.requireSheet_ = receiptOriginalRequireSheet;
+context.getPaymentReceiptFolder_ = receiptOriginalGetPaymentFolder;
+context.DriveApp = receiptOriginalDriveApp;
 
 let masterDataReadCount = 0;
 context.readStudents = () => {

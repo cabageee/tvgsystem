@@ -87,7 +87,7 @@ assert(
 assert(
   sharedScript.includes("const hasDirectorPermissions = ['director', 'manager'].includes(currentUserRole);")
     && sharedScript.includes("if (['director', 'manager'].includes(role))")
-    && sharedScript.includes("showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');")
+    && sharedScript.includes("showPage(restoredPage || 'page-admin-master');")
     && sharedScript.includes("trackerLink.href = isManager")
     && sharedScript.includes("const resolvedRole = trackerManagerName === currentUserName ? 'manager' : 'teacher';")
     && sharedScript.includes("loginAs(resolvedRole, currentUserName, true);")
@@ -95,6 +95,68 @@ assert(
     && fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').includes('id="admin-tracker-link"'),
   'Managers must use the director dashboard and admin pages, including when restoring an older teacher-role session.'
 );
+assert(
+  sharedScript.includes("'page-payment-history': '?page=index'")
+    && sharedScript.includes("APP_PAGE_ROUTES[currentUserRole === 'teacher' ? 'page-teacher-attendance' : 'page-admin-master']")
+    && sharedScript.includes("apiCall('getPayments')")
+    && sharedScript.includes("apiCall('getPaymentReceipt'")
+    && sharedScript.includes("apiCall('processPayment'"),
+  'Payment history must route users by role and load records and receipt images through the authenticated API.'
+);
+const paymentHeadersMatch = backend.match(/const PAYMENT_HEADERS_ = \[([\s\S]*?)\];/);
+assert(paymentHeadersMatch, 'The separate Payments sheet schema is missing.');
+assert(
+  !/payment_id|amount|package|session_count/i.test(paymentHeadersMatch[1])
+    && paymentHeadersMatch[1].includes("'paid_at'")
+    && paymentHeadersMatch[1].includes("'receipt_url'")
+    && backend.includes("PAYMENTS: 'Payments'"),
+  'The Payments sheet must retain only the agreed transaction fields without amounts, package counts, or a transaction ID.'
+);
+const paymentIndexPage = fs.readFileSync(path.join(outputDirectory, 'Index.html'), 'utf8');
+assert(
+  paymentIndexPage.includes('id="page-payment-history"')
+    && paymentIndexPage.includes('id="payment-history-body"')
+    && teacherAttendancePage.includes('id="page-payment-history"')
+    && teacherAttendancePage.includes('Lịch sử thanh toán')
+    && sharedScript.includes("currentUserRole === 'teacher' ? [currentUserName]"),
+  'Both role-specific app pages must expose payment history with the assistant-scoped filter.'
+);
+const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHistory\(\) \{[\s\S]*?\n    \}/);
+const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
+assert(paymentFilterSource && paymentDateSource, 'Payment filtering and date formatting helpers are required.');
+const runPaymentFilter = new Function(
+  'document',
+  'paymentHistoryData',
+  `${paymentFilterSource[0]}\nreturn getFilteredPaymentHistory();`
+);
+const paymentFilterValues = {
+  'payment-filter-student': 'an',
+  'payment-filter-assistant': 'An',
+  'payment-filter-from': '2026-03-01',
+  'payment-filter-to': '2026-03-31'
+};
+const paymentFilterResult = runPaymentFilter(
+  { getElementById: id => ({ value: paymentFilterValues[id] || '' }) },
+  [
+    { studentId: 'HV001', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-03-01' },
+    { studentId: 'HV002', studentName: 'Học viên An Hai', assistantName: 'An', paidAt: '2026-03-31' },
+    { studentId: 'HV003', studentName: 'Học viên An', assistantName: 'Bình', paidAt: '2026-03-15' },
+    { studentId: 'HV004', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-04-01' }
+  ]
+);
+assert.deepStrictEqual(
+  Array.from(paymentFilterResult.payments, payment => payment.studentId),
+  ['HV002', 'HV001'],
+  'Payment filters must match student and assistant and include both selected date boundaries.'
+);
+paymentFilterValues['payment-filter-from'] = '2026-04-01';
+paymentFilterValues['payment-filter-to'] = '2026-03-31';
+assert(
+  runPaymentFilter({ getElementById: id => ({ value: paymentFilterValues[id] || '' }) }, []).error,
+  'Invalid payment date ranges must be reported.'
+);
+const formatPaymentDate = new Function('value', `${paymentDateSource[0]}\nreturn paymentDisplayDate(value);`);
+assert.strictEqual(formatPaymentDate('2026-12-27'), '27/12', 'Payment dates must be displayed as dd/MM.');
 assert(
   sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),
   'Manager-created students must follow director assignment behavior instead of being forced onto the manager.'

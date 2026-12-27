@@ -426,6 +426,12 @@
     let scheduleCache = null;
     let scheduleCachePromise = null;
     let scheduleCacheRequestId = 0;
+    let activePaymentStudentId = '';
+    let activePaymentReceiptUrl = '';
+    let activePaymentObjectUrl = '';
+    let activePaymentUploadSequence = 0;
+    let paymentDetailsRequestSequence = 0;
+    let paymentHistoryData = [];
     const SCHEDULE_CACHE_STORAGE_KEY = 'TV_GLOBAL_SCHEDULE_CACHE';
     const SCHEDULE_CACHE_TTL_MS = 60 * 1000;
     let activeScheduleStudent = null;
@@ -956,7 +962,7 @@
     }
 
     // Upload ảnh qua Google Apps Script để lưu vào Google Drive.
-    async function uploadAvatarFile(file, studentId, newStudent = false) {
+    async function uploadAvatarFile(file, studentId, newStudent = false, uploadType = 'avatar') {
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
         throw new Error('Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP.');
       }
@@ -970,7 +976,7 @@
         reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
         reader.readAsDataURL(file);
       });
-      const requestId = `avatar_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      const requestId = `${uploadType}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const frameName = `drive-upload-${requestId}`;
       const iframe = document.createElement('iframe');
       iframe.name = frameName;
@@ -987,6 +993,7 @@
         token: sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') || '',
         studentId: String(studentId || ''),
         newStudent: String(newStudent),
+        uploadType,
         fileName: file.name,
         mimeType: file.type,
         dataUrl
@@ -1657,6 +1664,108 @@
         resolveConfirm(false);
       }
       if (modalId === 'modal-session-editor') activeSessionEditor = null;
+      if (modalId === 'modal-payment') {
+        activePaymentStudentId = '';
+        activePaymentReceiptUrl = '';
+        activePaymentUploadSequence++;
+        if (activePaymentObjectUrl) URL.revokeObjectURL(activePaymentObjectUrl);
+        activePaymentObjectUrl = '';
+      }
+      if (modalId === 'modal-payment-details') paymentDetailsRequestSequence++;
+    }
+
+    function getLocalDateInputValue() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function ensurePaymentControls() {
+      const modal = document.getElementById('modal-payment');
+      const packageSelect = document.getElementById('payment-package');
+      if (!modal || !packageSelect || document.getElementById('payment-date')) return;
+
+      const controls = document.createElement('div');
+      controls.id = 'payment-receipt-controls';
+      controls.className = 'space-y-3';
+      controls.innerHTML = `
+        <label class="block text-xs font-bold text-slate-700 uppercase">Ngày thanh toán
+          <input id="payment-date" type="date" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+        </label>
+        <label class="block text-xs font-bold text-slate-700 uppercase">Hình thức thanh toán
+          <select id="payment-method" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+            <option value="">-- Chọn hình thức --</option>
+            <option value="Tiền mặt">Tiền mặt</option>
+            <option value="Chuyển khoản">Chuyển khoản</option>
+            <option value="Khác">Khác</option>
+          </select>
+        </label>
+        <label class="block text-xs font-bold text-slate-700 uppercase">Ảnh biên nhận <span class="text-red-600">*</span>
+          <input id="payment-receipt-file" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onchange="handlePaymentReceiptChange(this)" class="mt-1 block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-emerald-700 file:px-3 file:py-2 file:font-semibold file:text-white">
+        </label>
+        <p id="payment-receipt-status" class="text-xs text-slate-500" role="status">Chọn hoặc chụp ảnh biên nhận để tải lên Drive.</p>
+        <img id="payment-receipt-preview" alt="Ảnh biên nhận xem trước" class="hidden max-h-40 max-w-full rounded-lg border border-slate-200 object-contain">
+        <label class="block text-xs font-bold text-slate-700 uppercase">Ghi chú
+          <textarea id="payment-note" maxlength="1000" rows="2" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" placeholder="Ghi chú nếu cần..."></textarea>
+        </label>`;
+      packageSelect.closest('div').insertAdjacentElement('afterend', controls);
+    }
+
+    function clearPaymentReceiptState() {
+      activePaymentReceiptUrl = '';
+      if (activePaymentObjectUrl) URL.revokeObjectURL(activePaymentObjectUrl);
+      activePaymentObjectUrl = '';
+      const fileInput = document.getElementById('payment-receipt-file');
+      const status = document.getElementById('payment-receipt-status');
+      const preview = document.getElementById('payment-receipt-preview');
+      if (fileInput) fileInput.value = '';
+      if (status) {
+        status.textContent = 'Chọn hoặc chụp ảnh biên nhận để tải lên Drive.';
+        status.className = 'text-xs text-slate-500';
+      }
+      if (preview) {
+        preview.removeAttribute('src');
+        preview.classList.add('hidden');
+      }
+    }
+
+    async function handlePaymentReceiptChange(input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const studentId = activePaymentStudentId;
+      const status = document.getElementById('payment-receipt-status');
+      const preview = document.getElementById('payment-receipt-preview');
+      const confirmButton = document.getElementById('btn-confirm-payment');
+      const uploadSequence = ++activePaymentUploadSequence;
+      clearPaymentReceiptState();
+      activePaymentObjectUrl = URL.createObjectURL(file);
+      if (preview) {
+        preview.src = activePaymentObjectUrl;
+        preview.classList.remove('hidden');
+      }
+      if (status) {
+        status.textContent = 'Đang tải ảnh biên nhận lên Google Drive...';
+        status.className = 'text-xs font-semibold text-amber-700';
+      }
+      if (confirmButton) confirmButton.disabled = true;
+
+      try {
+        if (!studentId) throw new Error('Không xác định được học viên cần thanh toán.');
+        const receiptUrl = await uploadAvatarFile(file, studentId, false, 'payment');
+        if (studentId !== activePaymentStudentId || uploadSequence !== activePaymentUploadSequence) return;
+        activePaymentReceiptUrl = receiptUrl;
+        if (status) {
+          status.textContent = 'Đã lưu ảnh biên nhận lên Google Drive.';
+          status.className = 'text-xs font-semibold text-emerald-700';
+        }
+      } catch (error) {
+        if (status && uploadSequence === activePaymentUploadSequence) {
+          status.textContent = `Tải ảnh thất bại: ${error.message}`;
+          status.className = 'text-xs font-semibold text-red-700';
+        }
+      } finally {
+        if (confirmButton && studentId === activePaymentStudentId
+          && uploadSequence === activePaymentUploadSequence) confirmButton.disabled = false;
+      }
     }
 
     function openPaymentPopup(studentId) {
@@ -1671,6 +1780,10 @@
         showToast('Bạn chỉ có thể gia hạn học viên được phân công cho mình.', 'error');
         return;
       }
+      ensurePaymentControls();
+      activePaymentUploadSequence++;
+      activePaymentStudentId = studentId;
+      clearPaymentReceiptState();
 
       const studentName = document.getElementById('payment-student-name');
       const classType = document.getElementById('payment-class-type');
@@ -1709,6 +1822,12 @@
         : getStudentClassType(student) === 'Full'
           ? '24'
           : '12';
+      const paymentDate = document.getElementById('payment-date');
+      const paymentMethod = document.getElementById('payment-method');
+      const paymentNote = document.getElementById('payment-note');
+      if (paymentDate) paymentDate.value = getLocalDateInputValue();
+      if (paymentMethod) paymentMethod.value = '';
+      if (paymentNote) paymentNote.value = '';
 
       confirmButton.disabled = false;
       confirmButton.innerText = 'Xác nhận thanh toán';
@@ -1741,14 +1860,32 @@
 
       const student = studentsData.find(s => s.id === studentId);
       const confirmButton = document.getElementById('btn-confirm-payment');
+      const errorMessage = document.getElementById('payment-error-message');
       if (!student || !confirmButton) return;
       if (currentUserRole === 'teacher' && !normalizeAssistants(student.assistants).includes(currentUserName)) {
         showToast('Bạn chỉ có thể gia hạn học viên được phân công cho mình.', 'error');
         return;
       }
 
+      const paidAt = String(document.getElementById('payment-date')?.value || '').trim();
+      const paymentMethod = String(document.getElementById('payment-method')?.value || '').trim();
+      if (!paidAt) {
+        errorMessage.textContent = 'Vui lòng chọn ngày thanh toán.';
+        errorMessage.classList.remove('hidden');
+        return;
+      }
+      if (!paymentMethod) {
+        errorMessage.textContent = 'Vui lòng chọn hình thức thanh toán.';
+        errorMessage.classList.remove('hidden');
+        return;
+      }
+      if (!activePaymentReceiptUrl) {
+        errorMessage.textContent = 'Vui lòng tải ảnh biên nhận lên Google Drive trước khi xác nhận.';
+        errorMessage.classList.remove('hidden');
+        return;
+      }
+
       const packageSessions = Number(document.getElementById('payment-package').value);
-      const errorMessage = document.getElementById('payment-error-message');
       confirmButton.disabled = true;
       confirmButton.innerText = 'Đang xử lý...';
 
@@ -1756,7 +1893,13 @@
         const result = await apiCall('processPayment', {
           studentId,
           packageSessions,
-          expectedCompletedCount: Number(student.completedSessions) || 0
+          expectedCompletedCount: Number(student.completedSessions) || 0,
+          payment: {
+            paidAt,
+            paymentMethod,
+            receiptUrl: activePaymentReceiptUrl,
+            note: String(document.getElementById('payment-note')?.value || '').trim()
+          }
         });
         if (['PAYMENT_ALREADY_APPLIED', 'PAYMENT_DATA_STALE'].includes(result?.code)) {
           closeModal('modal-payment');
@@ -1792,6 +1935,216 @@
       }
     }
 
+    function getFilteredPaymentHistory() {
+      const studentQuery = String(document.getElementById('payment-filter-student')?.value || '')
+        .trim()
+        .toLocaleLowerCase('vi');
+      const assistantFilter = String(document.getElementById('payment-filter-assistant')?.value || '');
+      const fromDate = String(document.getElementById('payment-filter-from')?.value || '');
+      const toDate = String(document.getElementById('payment-filter-to')?.value || '');
+      if (fromDate && toDate && fromDate > toDate) {
+        return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', payments: [] };
+      }
+
+      const payments = paymentHistoryData
+        .filter(payment => {
+          if (studentQuery && !String(payment.studentName || '').toLocaleLowerCase('vi').includes(studentQuery)) return false;
+          if (assistantFilter && !String(payment.assistantName || '').split(',').map(name => name.trim()).includes(assistantFilter)) return false;
+          if (fromDate && String(payment.paidAt || '') < fromDate) return false;
+          if (toDate && String(payment.paidAt || '') > toDate) return false;
+          return true;
+        })
+        .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')));
+      return { payments, error: '' };
+    }
+
+    function paymentDisplayDate(value) {
+      const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return match ? `${match[3]}/${match[2]}` : '';
+    }
+
+    function populatePaymentAssistantFilter() {
+      const filter = document.getElementById('payment-filter-assistant');
+      const wrapper = document.getElementById('payment-assistant-filter-wrap');
+      if (!filter) return;
+      if (wrapper) wrapper.classList.toggle('hidden', currentUserRole === 'teacher');
+      const selected = filter.value;
+      const names = currentUserRole === 'teacher'
+        ? [currentUserName]
+        : [...new Set(assistantTeachers.map(teacher => String(teacher || '').trim()).filter(Boolean))];
+      filter.innerHTML = '<option value="">Tất cả trợ giảng</option>'
+        + names.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      if (names.includes(selected)) filter.value = selected;
+    }
+
+    function renderPaymentHistory() {
+      const body = document.getElementById('payment-history-body');
+      const status = document.getElementById('payment-history-status');
+      if (!body) return;
+      const result = getFilteredPaymentHistory();
+      if (result.error) {
+        body.innerHTML = `<tr><td colspan="9" class="p-5 text-center font-semibold text-red-700">${escapeHtml(result.error)}</td></tr>`;
+        if (status) status.textContent = result.error;
+        return;
+      }
+      if (!result.payments.length) {
+        body.innerHTML = '<tr><td colspan="9" class="p-5 text-center text-slate-500">Không có giao dịch phù hợp.</td></tr>';
+      } else {
+        body.innerHTML = result.payments.map(payment => {
+          const index = paymentHistoryData.indexOf(payment);
+          const levelAndType = [payment.academicLevel, payment.classType].filter(Boolean).join(' / ') || '—';
+          return `<tr class="hover:bg-slate-50">
+            <td class="whitespace-nowrap p-3">${escapeHtml(paymentDisplayDate(payment.paidAt) || '—')}</td>
+            <td class="whitespace-nowrap p-3 font-mono">${escapeHtml(payment.studentId || '')}</td>
+            <td class="p-3 font-semibold text-slate-800">${escapeHtml(payment.studentName || '')}</td>
+            <td class="p-3">${escapeHtml(payment.assistantName || 'Chưa phân công')}</td>
+            <td class="p-3">${escapeHtml(levelAndType)}</td>
+            <td class="p-3">${escapeHtml(payment.paymentMethod || '—')}</td>
+            <td class="p-3">${escapeHtml(payment.recordedBy || '—')}</td>
+            <td class="max-w-48 p-3">${escapeHtml(payment.note || '—')}</td>
+            <td class="p-3"><button type="button" data-payment-detail="${index}" class="rounded-lg bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100">Chi tiết</button></td>
+          </tr>`;
+        }).join('');
+        body.querySelectorAll('[data-payment-detail]').forEach(button => {
+          button.addEventListener('click', () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)));
+        });
+      }
+      if (status) status.textContent = `Hiển thị ${result.payments.length} giao dịch.`;
+    }
+
+    async function loadPaymentHistory(showMessage = false) {
+      const status = document.getElementById('payment-history-status');
+      if (!status) return;
+      status.textContent = 'Đang tải lịch sử thanh toán...';
+      try {
+        const result = await apiCall('getPayments');
+        if (result?.status !== 'success' || !Array.isArray(result.payments)) {
+          throw new Error(result?.message || 'Dữ liệu lịch sử thanh toán không hợp lệ.');
+        }
+        paymentHistoryData = result.payments;
+        populatePaymentAssistantFilter();
+        renderPaymentHistory();
+        if (showMessage) showToast('Đã làm mới lịch sử thanh toán.', 'success');
+      } catch (error) {
+        paymentHistoryData = [];
+        renderPaymentHistory();
+        status.textContent = `Không tải được lịch sử thanh toán: ${error.message}`;
+        showToast(status.textContent, 'error');
+      }
+    }
+
+    function ensurePaymentDetailsModal() {
+      let modal = document.getElementById('modal-payment-details');
+      if (modal) return modal;
+      modal = document.createElement('div');
+      modal.id = 'modal-payment-details';
+      modal.className = 'hidden fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/80 p-3 backdrop-blur-sm';
+      modal.innerHTML = `
+        <section role="dialog" aria-modal="true" aria-labelledby="payment-details-title" class="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div class="flex items-center justify-between bg-emerald-800 p-4 text-white">
+            <h3 id="payment-details-title" class="text-sm font-bold uppercase">Chi tiết thanh toán</h3>
+            <button type="button" onclick="closeModal('modal-payment-details')" aria-label="Đóng" class="p-1 text-2xl leading-none">&times;</button>
+          </div>
+          <div class="space-y-3 overflow-y-auto p-4">
+            <div id="payment-details-summary" class="grid grid-cols-2 gap-2 text-xs"></div>
+            <p id="payment-details-status" class="text-xs text-slate-500" role="status"></p>
+            <img id="payment-details-image" alt="Ảnh biên nhận thanh toán" class="hidden max-h-[60vh] w-full rounded-lg border border-slate-200 object-contain">
+            <a id="payment-details-drive-link" class="hidden text-xs font-bold text-emerald-800 underline" target="_blank" rel="noopener noreferrer">Mở biên nhận trên Google Drive</a>
+          </div>
+        </section>`;
+      document.body.appendChild(modal);
+      return modal;
+    }
+
+    async function openPaymentHistoryDetails(index) {
+      const payment = paymentHistoryData[index];
+      if (!payment) return;
+      const requestSequence = ++paymentDetailsRequestSequence;
+      const modal = ensurePaymentDetailsModal();
+      const summary = document.getElementById('payment-details-summary');
+      const status = document.getElementById('payment-details-status');
+      const image = document.getElementById('payment-details-image');
+      const driveLink = document.getElementById('payment-details-drive-link');
+      const fields = [
+        ['Ngày thanh toán', paymentDisplayDate(payment.paidAt)],
+        ['Mã học viên', payment.studentId],
+        ['Học viên', payment.studentName],
+        ['Trợ giảng phân công', payment.assistantName || 'Chưa phân công'],
+        ['Cấp độ / lớp', [payment.academicLevel, payment.classType].filter(Boolean).join(' / ') || '—'],
+        ['Hình thức', payment.paymentMethod],
+        ['Người ghi nhận', payment.recordedBy || '—'],
+        ['Ghi chú', payment.note || '—']
+      ];
+      summary.innerHTML = fields.map(([label, value]) =>
+        `<div class="rounded-lg bg-slate-50 p-2"><span class="block text-slate-500">${escapeHtml(label)}</span><strong class="mt-1 block text-slate-800">${escapeHtml(value || '—')}</strong></div>`
+      ).join('');
+      image.classList.add('hidden');
+      image.removeAttribute('src');
+      driveLink.classList.add('hidden');
+      status.textContent = 'Đang tải ảnh biên nhận...';
+      modal.classList.remove('hidden');
+      try {
+        const result = await apiCall('getPaymentReceipt', {
+          studentId: payment.studentId,
+          receiptUrl: payment.receiptUrl
+        });
+        if (requestSequence !== paymentDetailsRequestSequence) return;
+        if (result?.status !== 'success' || !result.dataUrl) {
+          throw new Error(result?.message || 'Không tải được ảnh biên nhận.');
+        }
+        image.src = result.dataUrl;
+        image.classList.remove('hidden');
+        driveLink.href = payment.receiptUrl;
+        driveLink.classList.remove('hidden');
+        status.textContent = 'Ảnh biên nhận đã được tải an toàn từ Google Drive.';
+      } catch (error) {
+        if (requestSequence !== paymentDetailsRequestSequence) return;
+        status.textContent = `Không tải được ảnh biên nhận: ${error.message}`;
+        status.className = 'text-xs font-semibold text-red-700';
+      }
+    }
+
+    async function exportPaymentHistoryExcel() {
+      const fromDate = String(document.getElementById('payment-filter-from')?.value || '');
+      const toDate = String(document.getElementById('payment-filter-to')?.value || '');
+      if (!fromDate || !toDate) {
+        showToast('Hãy chọn cả ngày bắt đầu và ngày kết thúc để xuất Excel.', 'error');
+        return;
+      }
+      const filtered = getFilteredPaymentHistory();
+      if (filtered.error) {
+        showToast(filtered.error, 'error');
+        return;
+      }
+      try {
+        await loadOptionalLibrary('xlsx');
+        const rows = filtered.payments.map(payment => ({
+          'Ngày thanh toán': paymentDisplayDate(payment.paidAt),
+          'Mã học viên': payment.studentId || '',
+          'Tên học viên': payment.studentName || '',
+          'Trợ giảng phân công': payment.assistantName || '',
+          'Cấp độ': payment.academicLevel || '',
+          'Loại lớp': payment.classType || '',
+          'Hình thức thanh toán': payment.paymentMethod || '',
+          'Ảnh biên nhận (Google Drive)': payment.receiptUrl || '',
+          'Người ghi nhận': payment.recordedBy || '',
+          'Ghi chú': payment.note || ''
+        }));
+        const worksheet = XLSX.utils.json_to_sheet(rows, {
+          header: [
+            'Ngày thanh toán', 'Mã học viên', 'Tên học viên', 'Trợ giảng phân công',
+            'Cấp độ', 'Loại lớp', 'Hình thức thanh toán', 'Ảnh biên nhận (Google Drive)',
+            'Người ghi nhận', 'Ghi chú'
+          ]
+        });
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'ThanhToan');
+        XLSX.writeFile(workbook, `ThienVyGlobal_ThanhToan_${fromDate}_${toDate}.xlsx`);
+      } catch (error) {
+        showToast(`Không xuất được Excel: ${error.message}`, 'error');
+      }
+    }
+
     const APP_PAGE_ROUTES = {
       'page-admin-master': 'index.html',
       'page-student-profiles': 'profiles.html',
@@ -1803,7 +2156,8 @@
       'page-manage-levels': 'levels.html',
       'page-teacher-attendance': 'teacher-attendance.html',
       'page-change-password': 'change-password.html',
-      'page-director-weekly-schedule': 'weekly-schedule.html'
+      'page-director-weekly-schedule': 'weekly-schedule.html',
+      'page-payment-history': 'index.html'
     };
 
     function showPage(pageId) {
@@ -1817,17 +2171,29 @@
         && !(currentUserRole === 'teacher'
           && ['page-director-list', 'page-director-weekly-schedule'].includes(pageId))
         && pageId !== 'page-teacher-attendance'
+        && pageId !== 'page-payment-history'
         && pageId !== 'page-change-password') {
         showToast('Trang này chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
-      const route = APP_PAGE_ROUTES[pageId];
+      const route = pageId === 'page-payment-history'
+        ? APP_PAGE_ROUTES[currentUserRole === 'teacher' ? 'page-teacher-attendance' : 'page-admin-master']
+        : APP_PAGE_ROUTES[pageId];
       if (!route) return;
       if (window.location.pathname.split('/').pop() !== route) {
+        sessionStorage.setItem('TV_GLOBAL_PAGE', pageId);
         window.location.assign(route);
         return;
       }
       const target = document.getElementById(pageId);
+      if (pageId === 'page-payment-history' || pageId === 'page-admin-master') {
+        document.getElementById('page-payment-history')?.classList.toggle('hidden', pageId !== 'page-payment-history');
+        document.getElementById('page-admin-master')?.classList.toggle('hidden', pageId !== 'page-admin-master');
+      }
+      if (pageId === 'page-payment-history' || pageId === 'page-teacher-attendance') {
+        document.getElementById('page-payment-history')?.classList.toggle('hidden', pageId !== 'page-payment-history');
+        document.getElementById('page-teacher-attendance')?.classList.toggle('hidden', pageId !== 'page-teacher-attendance');
+      }
       if (target) target.classList.remove('hidden');
       if (pageId === 'page-director-list') {
         const isTeacherScheduleView = currentUserRole === 'teacher';
@@ -1851,7 +2217,9 @@
         else button.removeAttribute('aria-current');
       });
       sessionStorage.setItem('TV_GLOBAL_PAGE', pageId);
+      document.body.dataset.appPage = pageId;
       if (pageId === 'page-director-attendance') renderDirectorAttendance();
+      if (pageId === 'page-payment-history') void loadPaymentHistory();
     }
 
     function updateTrackerNavigation() {
@@ -5578,6 +5946,9 @@
 
       const badge = document.getElementById('user-role-badge');
       document.getElementById('renumber-student-ids-button')?.classList.toggle('hidden', role !== 'director');
+      const restoredPage = fromSession
+        ? sessionStorage.getItem('TV_GLOBAL_PAGE') || document.body.dataset.appPage
+        : '';
       if (['director', 'manager'].includes(role)) {
         const isManager = role === 'manager';
         badge.innerText = isManager ? 'Manager' : 'Admin';
@@ -5589,14 +5960,14 @@
         if (trackerLink) trackerLink.href = isManager
           ? 'executive-tracker.html?view=manager'
           : 'executive-tracker.html?view=director';
-        showPage(fromSession ? document.body.dataset.appPage : 'page-admin-master');
+        showPage(restoredPage || 'page-admin-master');
       } else {
         badge.innerText = 'Trợ Giảng';
         badge.className = "text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-500 text-white sm:inline-block hidden";
         document.getElementById('admin-nav-buttons')?.classList.add('hidden');
         const teacherClassName = document.getElementById('teacher-class-name');
         if (teacherClassName) teacherClassName.innerText = name;
-        showPage(fromSession ? document.body.dataset.appPage : 'page-teacher-attendance');
+        showPage(restoredPage || 'page-teacher-attendance');
       }
       updateAllViews();
       if (role === 'teacher') loadTeacherTrackerTasks();

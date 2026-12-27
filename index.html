@@ -552,6 +552,7 @@
               <button type="button" onclick="showPage('page-daily-summary')">📅 Điểm danh hôm nay</button>
               <button type="button" onclick="showPage('page-director-weekly-schedule')">🗓️ Lịch học cả tuần</button>
               <button type="button" onclick="showPage('page-inactive-students')">🚪 Học viên đã nghỉ</button>
+              <button type="button" onclick="showPage('page-payment-history')">💳 Lịch sử thanh toán</button>
             </nav>
           </div>
         </div>
@@ -620,6 +621,53 @@
         <div id="master-mobile-cards" aria-live="polite"></div>
         
         <div id="master-pagination-controls" class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center text-xs"></div>
+      </section>
+
+      <section id="page-payment-history" class="hidden space-y-4">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">Đối soát học phí</p>
+            <h2>Lịch sử thanh toán</h2>
+            <p>Tra cứu giao dịch và xem ảnh biên nhận đã lưu trên Google Drive.</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="showPage('page-admin-master')" class="rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm border border-slate-200">← Tổng quan</button>
+            <button type="button" onclick="loadPaymentHistory(true)" class="rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm border border-slate-200">🔄 Làm mới</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:grid-cols-2 xl:grid-cols-5">
+          <label class="text-xs font-bold text-slate-600">Tên học viên
+            <input id="payment-filter-student" type="search" oninput="renderPaymentHistory()" placeholder="Tìm tên học viên..." class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-normal">
+          </label>
+          <label id="payment-assistant-filter-wrap" class="text-xs font-bold text-slate-600">Trợ giảng phân công
+            <select id="payment-filter-assistant" onchange="renderPaymentHistory()" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-normal">
+              <option value="">Tất cả trợ giảng</option>
+            </select>
+          </label>
+          <label class="text-xs font-bold text-slate-600">Từ ngày
+            <input id="payment-filter-from" type="date" onchange="renderPaymentHistory()" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-normal">
+          </label>
+          <label class="text-xs font-bold text-slate-600">Đến ngày
+            <input id="payment-filter-to" type="date" onchange="renderPaymentHistory()" class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-normal">
+          </label>
+          <div class="flex items-end">
+            <button type="button" onclick="exportPaymentHistoryExcel()" class="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800">📊 Xuất Excel</button>
+          </div>
+        </div>
+        <p id="payment-history-status" class="text-xs text-slate-500" role="status"></p>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table class="w-full min-w-[900px] border-collapse text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600">
+              <tr>
+                <th class="p-3">Ngày</th><th class="p-3">Mã HV</th><th class="p-3">Học viên</th>
+                <th class="p-3">Trợ giảng phân công</th><th class="p-3">Cấp độ / lớp</th>
+                <th class="p-3">Hình thức</th><th class="p-3">Người ghi nhận</th>
+                <th class="p-3">Ghi chú</th><th class="p-3">Biên nhận</th>
+              </tr>
+            </thead>
+            <tbody id="payment-history-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
       </section>
     </main>
   </div>

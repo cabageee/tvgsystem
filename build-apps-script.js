@@ -108,7 +108,8 @@ function createSharedScript() {
       'page-manage-levels': '?page=levels',
       'page-teacher-attendance': '?page=teacher-attendance',
       'page-change-password': '?page=change-password',
-      'page-director-weekly-schedule': '?page=weekly-schedule'
+      'page-director-weekly-schedule': '?page=weekly-schedule',
+      'page-payment-history': '?page=index'
     };`,
     'Apps Script page route links'
   );
