@@ -128,10 +128,16 @@ const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHisto
 const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
 const paymentMonthSource = sharedScript.match(/function getPaymentsForStudentMonth\(payments, studentId, year, month\) \{[\s\S]*?\n    \}/);
 assert(paymentFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, month grouping, and date formatting helpers are required.');
+assert(
+  paymentFilterSource[0].includes('paymentStudentsData.filter')
+    && sharedScript.includes('!Array.isArray(result.students)')
+    && sharedScript.includes('paymentStudentsData = result.students'),
+  'Payment history must render the student directory returned by Apps Script, not the client-side student cache.'
+);
 const runPaymentFilter = new Function(
   'document',
   'paymentHistoryData',
-  'studentsData',
+  'paymentStudentsData',
   'normalizeAssistants',
   `${paymentFilterSource[0]}\nreturn getFilteredPaymentHistory();`
 );

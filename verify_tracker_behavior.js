@@ -770,31 +770,62 @@ paymentStudentB[0] = 'HV902';
 paymentStudentB[1] = 'Học viên Bình';
 paymentStudentB[12] = 'Bình';
 const paymentAccessStudents = makeSheet([paymentStudentHeader, paymentStudentA, paymentStudentB]);
+const paymentInactiveHeader = Array(15).fill('');
+paymentInactiveHeader[0] = 'ID';
+paymentInactiveHeader[12] = 'Trợ Giảng';
+paymentInactiveHeader[14] = 'Loại lớp';
+const paymentInactiveStudent = Array(15).fill('');
+paymentInactiveStudent[0] = 'HV903';
+paymentInactiveStudent[1] = 'Học viên nghỉ';
+paymentInactiveStudent[4] = 'L2';
+paymentInactiveStudent[11] = 'inactive-avatar';
+paymentInactiveStudent[12] = 'An';
+paymentInactiveStudent[14] = 'Full';
+const paymentAccessInactive = makeSheet([paymentInactiveHeader, paymentInactiveStudent]);
 const paymentAccessSheet = makeSheet([
   paymentHeaders,
   ['2026-12-01', 'HV901', 'Học viên An', 'An', 'L1', 'Thường', 'Tiền mặt', 'receipt-a', 'An', ''],
-  ['2026-12-02', 'HV902', 'Học viên Bình', 'Bình', 'L2', 'Full', 'Chuyển khoản', 'receipt-b', 'Bình', '']
+  ['2026-12-02', 'HV902', 'Học viên Bình', 'Bình', 'L2', 'Full', 'Chuyển khoản', 'receipt-b', 'Bình', ''],
+  ['2025-12-03', 'HV903', 'Học viên nghỉ', 'An', 'L2', 'Full', 'Tiền mặt', 'receipt-c', 'An', '']
 ]);
 const originalPaymentAccessRequireSheet = context.requireSheet_;
 context.requireSheet_ = name => name === 'Payments'
   ? paymentAccessSheet
   : name === 'ThongTinHocSinh'
     ? paymentAccessStudents
-    : null;
+    : name === 'HocVienNghiHoc'
+      ? paymentAccessInactive
+      : null;
+const teacherPayments = context.getPayments_({ role: 'teacher', name: 'An' });
 assert.deepStrictEqual(
-  Array.from(context.getPayments_({ role: 'teacher', name: 'An' }).payments, payment => payment.studentId),
+  Array.from(teacherPayments.payments, payment => payment.studentId),
   ['HV901'],
-  'Teachers must only receive payment history for students currently assigned to them.'
+  'Teachers must only receive payment history for assigned active students.'
+);
+assert.deepStrictEqual(
+  Array.from(teacherPayments.students, student => student.id),
+  ['HV901'],
+  'The payment API must return only active students in the payment table directory.'
+);
+assert.deepStrictEqual(
+  Object.keys(teacherPayments.students[0]).sort(),
+  ['assistants', 'avatar', 'classType', 'id', 'level', 'name'],
+  'The payment directory must expose only the fields needed by the payment UI.'
+);
+assert.strictEqual(
+  paymentAccessSheet.rows.length,
+  4,
+  'Hiding inactive students from the payment table must not delete their recorded payments.'
 );
 assert.strictEqual(
   context.getPayments_({ role: 'manager', name: 'Manager' }).payments.length,
   2,
-  'Managers must receive payment history for every student.'
+  'Managers must receive payment history for all active students only.'
 );
 assert.strictEqual(
   context.getPayments_({ role: 'director', name: 'Director' }).payments.length,
   2,
-  'Directors must receive payment history for every student.'
+  'Directors must receive payment history for all active students only.'
 );
 assert.strictEqual(
   context.dispatchApiAction_({ action: 'processPayment' }, { role: 'director', name: 'Director' }).status,

@@ -5046,27 +5046,59 @@ function validatePaymentDetails_(studentId, studentSheet, studentRow, details, a
   };
 }
 
+function getPaymentStudents_(actor, includeInactive = false) {
+  const studentsById = new Map();
+  const sources = [{ name: TAB.STUDENTS, classTypeColumn: 14, active: true }];
+  if (includeInactive) {
+    sources.push({ name: TAB.INACTIVE, classTypeColumn: 15, active: false });
+  }
+  sources.forEach(source => {
+    const sheet = requireSheet_(source.name);
+    if (sheet.getLastRow() < 2) return;
+
+    const classTypeColumn = findStudentClassTypeColumn_(sheet, source.classTypeColumn) || source.classTypeColumn;
+    sheet.getDataRange().getValues().slice(1).forEach(row => {
+      const id = String(row[0] || '').trim();
+      if (!id) return;
+      const assistants = splitAssistants(row[12] || '');
+      if (actor.role === 'teacher' && assistants.indexOf(actor.name) === -1) return;
+      const classFields = getStudentClassFields_(row[4], row[classTypeColumn - 1]);
+      const existing = studentsById.get(id);
+      if (existing && !source.active) return;
+      studentsById.set(id, {
+        id,
+        name: String(row[1] || ''),
+        level: classFields.level,
+        classType: classFields.classType,
+        avatar: String(row[11] || ''),
+        assistants
+      });
+    });
+  });
+  return Array.from(studentsById.values());
+}
+
 function getPayments_(actor) {
   if (!actor || !['director', 'manager', 'teacher'].includes(actor.role)) {
     throw new Error('Bạn không có quyền xem lịch sử thanh toán.');
   }
+  const students = getPaymentStudents_(actor);
+  const studentsById = new Map(students.map(student => [student.id, student]));
   const sheet = requireSheet_(TAB.PAYMENTS);
-  if (sheet.getLastRow() < 2) return { status: 'success', payments: [] };
-  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS_.length).getValues();
-  const studentSheet = requireSheet_(TAB.STUDENTS);
+  const values = sheet.getLastRow() < 2
+    ? []
+    : sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS_.length).getValues();
   const payments = [];
 
   values.forEach(row => {
     const studentId = String(row[1] || '').trim();
-    const studentRow = findRowById(studentSheet, studentId);
-    if (!studentRow) return;
-    const currentAssistants = splitAssistants(studentSheet.getRange(studentRow, 13).getValue());
-    if (actor.role === 'teacher' && currentAssistants.indexOf(actor.name) === -1) return;
+    const student = studentsById.get(studentId);
+    if (!student) return;
     payments.push({
       paidAt: paymentDateIso_(row[0]),
       studentId,
-      studentName: String(row[2] || ''),
-      assistantName: currentAssistants.join(', '),
+      studentName: String(row[2] || student.name),
+      assistantName: student.assistants.join(', '),
       academicLevel: String(row[4] || ''),
       classType: String(row[5] || ''),
       paymentMethod: String(row[6] || ''),
@@ -5075,15 +5107,14 @@ function getPayments_(actor) {
       note: String(row[9] || '')
     });
   });
-  return { status: 'success', payments };
+  return { status: 'success', students, payments };
 }
 
 function getPaymentReceipt_(actor, studentId, receiptUrl) {
   const ownerId = String(studentId || '').trim();
   const receiptLink = String(receiptUrl || '').trim();
-  const studentRow = findRowById(requireSheet_(TAB.STUDENTS), ownerId);
-  if (!studentRow
-    || (!trackerActorHasDirectorPermissions_(actor) && !trackerTeacherCanAccessStudent_(actor, ownerId))) {
+  if (!actor || !['director', 'manager', 'teacher'].includes(actor.role)
+    || !getPaymentStudents_(actor, true).some(student => student.id === ownerId)) {
     throw new Error('Bạn không có quyền xem biên nhận của học viên này.');
   }
   const sheet = requireSheet_(TAB.PAYMENTS);

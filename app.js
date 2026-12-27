@@ -1,5 +1,5 @@
 // ================= CONFIG & GLOBALS =================
-    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzpXyoM23QiEG_c8WyajfxSS488ShxhjvNbljgAnR3G7tBa8PmGKr0RlJIjoQf0sNeT/exec';
+    const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwt6ebA4YrRbMJluPUGibTnShe6v1fWZwD64CVsk397H3xjIKvfG2gI3M2iWuCp5HJU/exec';
     const OPTIONAL_LIBRARY_URLS = {
       html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
       jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
@@ -431,7 +431,7 @@
     let activePaymentObjectUrl = '';
     let activePaymentUploadSequence = 0;
     let paymentDetailsRequestSequence = 0;
-    let paymentHistoryData = [];
+    let paymentHistoryData = [], paymentStudentsData = [];
     const SCHEDULE_CACHE_STORAGE_KEY = 'TV_GLOBAL_SCHEDULE_CACHE';
     const SCHEDULE_CACHE_TTL_MS = 60 * 1000;
     let activeScheduleStudent = null;
@@ -1946,7 +1946,7 @@
         return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', payments: [], students: [] };
       }
 
-      const students = studentsData.filter(student => {
+      const students = paymentStudentsData.filter(student => {
         const searchableText = `${student.name || ''} ${student.id || ''}`.toLocaleLowerCase('vi');
         if (studentQuery && !searchableText.includes(studentQuery)) return false;
         if (assistantFilter && !normalizeAssistants(student.assistants).includes(assistantFilter)) return false;
@@ -2069,15 +2069,19 @@
       status.textContent = 'Đang tải lịch sử thanh toán...';
       try {
         const result = await apiCall('getPayments');
-        if (result?.status !== 'success' || !Array.isArray(result.payments)) {
+        if (result?.status !== 'success'
+          || !Array.isArray(result.payments)
+          || !Array.isArray(result.students)) {
           throw new Error(result?.message || 'Dữ liệu lịch sử thanh toán không hợp lệ.');
         }
         paymentHistoryData = result.payments;
+        paymentStudentsData = result.students;
         populatePaymentAssistantFilter();
         renderPaymentHistory();
         if (showMessage) showToast('Đã làm mới lịch sử thanh toán.', 'success');
       } catch (error) {
         paymentHistoryData = [];
+        paymentStudentsData = [];
         renderPaymentHistory();
         status.textContent = `Không tải được lịch sử thanh toán: ${error.message}`;
         showToast(status.textContent, 'error');
