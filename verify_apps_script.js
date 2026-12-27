@@ -109,24 +109,30 @@ assert(
   !/payment_id|amount|package|session_count/i.test(paymentHeadersMatch[1])
     && paymentHeadersMatch[1].includes("'paid_at'")
     && paymentHeadersMatch[1].includes("'receipt_url'")
-    && backend.includes("PAYMENTS: 'Payments'"),
+    && backend.includes("PAYMENTS: 'Payments'")
+    && /function initPaymentSheet\(\) \{[\s\S]*?ensurePaymentSheet_\(\);[\s\S]*?\n\}/.test(backend),
   'The Payments sheet must retain only the agreed transaction fields without amounts, package counts, or a transaction ID.'
 );
 const paymentIndexPage = fs.readFileSync(path.join(outputDirectory, 'Index.html'), 'utf8');
 assert(
   paymentIndexPage.includes('id="page-payment-history"')
     && paymentIndexPage.includes('id="payment-history-body"')
+    && paymentIndexPage.includes('Theo dõi tháng đã đóng')
+    && paymentIndexPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
     && teacherAttendancePage.includes('id="page-payment-history"')
-    && teacherAttendancePage.includes('Lịch sử thanh toán')
+    && teacherAttendancePage.includes('Theo dõi tháng đã đóng')
     && sharedScript.includes("currentUserRole === 'teacher' ? [currentUserName]"),
-  'Both role-specific app pages must expose payment history with the assistant-scoped filter.'
+  'Both role-specific app pages must expose student-oriented payment tracking with the assistant-scoped filter.'
 );
 const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHistory\(\) \{[\s\S]*?\n    \}/);
 const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
-assert(paymentFilterSource && paymentDateSource, 'Payment filtering and date formatting helpers are required.');
+const paymentMonthSource = sharedScript.match(/function getPaymentsForStudentMonth\(payments, studentId, year, month\) \{[\s\S]*?\n    \}/);
+assert(paymentFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, month grouping, and date formatting helpers are required.');
 const runPaymentFilter = new Function(
   'document',
   'paymentHistoryData',
+  'studentsData',
+  'normalizeAssistants',
   `${paymentFilterSource[0]}\nreturn getFilteredPaymentHistory();`
 );
 const paymentFilterValues = {
@@ -142,7 +148,14 @@ const paymentFilterResult = runPaymentFilter(
     { studentId: 'HV002', studentName: 'Học viên An Hai', assistantName: 'An', paidAt: '2026-03-31' },
     { studentId: 'HV003', studentName: 'Học viên An', assistantName: 'Bình', paidAt: '2026-03-15' },
     { studentId: 'HV004', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-04-01' }
-  ]
+  ],
+  [
+    { id: 'HV001', name: 'Học viên An', assistants: ['An'] },
+    { id: 'HV002', name: 'Học viên An Hai', assistants: ['An'] },
+    { id: 'HV003', name: 'Học viên An', assistants: ['Bình'] },
+    { id: 'HV004', name: 'Học viên An', assistants: ['An'] }
+  ],
+  value => Array.isArray(value) ? value : []
 );
 assert.deepStrictEqual(
   Array.from(paymentFilterResult.payments, payment => payment.studentId),
@@ -157,6 +170,29 @@ assert(
 );
 const formatPaymentDate = new Function('value', `${paymentDateSource[0]}\nreturn paymentDisplayDate(value);`);
 assert.strictEqual(formatPaymentDate('2026-12-27'), '27/12', 'Payment dates must be displayed as dd/MM.');
+const getStudentMonthPayments = new Function(
+  'payments',
+  'studentId',
+  'year',
+  'month',
+  `${paymentMonthSource[0]}\nreturn getPaymentsForStudentMonth(payments, studentId, year, month);`
+);
+assert.deepStrictEqual(
+  Array.from(getStudentMonthPayments([
+    { studentId: 'HV001', paidAt: '2026-03-01' },
+    { studentId: 'HV001', paidAt: '2026-03-31' },
+    { studentId: 'HV001', paidAt: '2026-04-01' },
+    { studentId: 'HV002', paidAt: '2026-03-15' }
+  ], 'HV001', '2026', 3), payment => payment.paidAt),
+  ['2026-03-01', '2026-03-31'],
+  'Student payment cells must group all receipts by student, calendar year, and payment month.'
+);
+assert(
+  sharedScript.includes('Array.from({ length: 12 }')
+    && sharedScript.includes('Tháng ${index + 1}')
+    && sharedScript.includes('data-payment-detail="${paymentIndex}"'),
+  'Payment history must render one student row across twelve month columns with clickable paid dates.'
+);
 assert(
   sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),
   'Manager-created students must follow director assignment behavior instead of being forced onto the manager.'

@@ -1944,24 +1944,39 @@
       const fromDate = String(document.getElementById('payment-filter-from')?.value || '');
       const toDate = String(document.getElementById('payment-filter-to')?.value || '');
       if (fromDate && toDate && fromDate > toDate) {
-        return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', payments: [] };
+        return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', payments: [], students: [] };
       }
 
+      const students = studentsData.filter(student => {
+        const searchableText = `${student.name || ''} ${student.id || ''}`.toLocaleLowerCase('vi');
+        if (studentQuery && !searchableText.includes(studentQuery)) return false;
+        if (assistantFilter && !normalizeAssistants(student.assistants).includes(assistantFilter)) return false;
+        return true;
+      });
+      const visibleStudentIds = new Set(students.map(student => String(student.id)));
       const payments = paymentHistoryData
         .filter(payment => {
-          if (studentQuery && !String(payment.studentName || '').toLocaleLowerCase('vi').includes(studentQuery)) return false;
+          if (!visibleStudentIds.has(String(payment.studentId || ''))) return false;
           if (assistantFilter && !String(payment.assistantName || '').split(',').map(name => name.trim()).includes(assistantFilter)) return false;
           if (fromDate && String(payment.paidAt || '') < fromDate) return false;
           if (toDate && String(payment.paidAt || '') > toDate) return false;
           return true;
         })
         .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')));
-      return { payments, error: '' };
+      return { payments, students, error: '' };
     }
 
     function paymentDisplayDate(value) {
       const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
       return match ? `${match[3]}/${match[2]}` : '';
+    }
+
+    function getPaymentsForStudentMonth(payments, studentId, year, month) {
+      const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+      return payments.filter(payment =>
+        String(payment.studentId || '') === String(studentId || '')
+        && String(payment.paidAt || '').slice(0, 7) === monthKey
+      );
     }
 
     function populatePaymentAssistantFilter() {
@@ -1984,33 +1999,69 @@
       if (!body) return;
       const result = getFilteredPaymentHistory();
       if (result.error) {
-        body.innerHTML = `<tr><td colspan="9" class="p-5 text-center font-semibold text-red-700">${escapeHtml(result.error)}</td></tr>`;
+        body.innerHTML = `<div class="rounded-xl border border-red-200 bg-red-50 p-5 text-center font-semibold text-red-700">${escapeHtml(result.error)}</div>`;
         if (status) status.textContent = result.error;
         return;
       }
-      if (!result.payments.length) {
-        body.innerHTML = '<tr><td colspan="9" class="p-5 text-center text-slate-500">Không có giao dịch phù hợp.</td></tr>';
-      } else {
-        body.innerHTML = result.payments.map(payment => {
-          const index = paymentHistoryData.indexOf(payment);
-          const levelAndType = [payment.academicLevel, payment.classType].filter(Boolean).join(' / ') || '—';
-          return `<tr class="hover:bg-slate-50">
-            <td class="whitespace-nowrap p-3">${escapeHtml(paymentDisplayDate(payment.paidAt) || '—')}</td>
-            <td class="whitespace-nowrap p-3 font-mono">${escapeHtml(payment.studentId || '')}</td>
-            <td class="p-3 font-semibold text-slate-800">${escapeHtml(payment.studentName || '')}</td>
-            <td class="p-3">${escapeHtml(payment.assistantName || 'Chưa phân công')}</td>
-            <td class="p-3">${escapeHtml(levelAndType)}</td>
-            <td class="p-3">${escapeHtml(payment.paymentMethod || '—')}</td>
-            <td class="p-3">${escapeHtml(payment.recordedBy || '—')}</td>
-            <td class="max-w-48 p-3">${escapeHtml(payment.note || '—')}</td>
-            <td class="p-3"><button type="button" data-payment-detail="${index}" class="rounded-lg bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100">Chi tiết</button></td>
-          </tr>`;
-        }).join('');
-        body.querySelectorAll('[data-payment-detail]').forEach(button => {
-          button.addEventListener('click', () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)));
-        });
+      const years = [...new Set(result.payments
+        .map(payment => String(payment.paidAt || '').match(/^(\d{4})-\d{2}-\d{2}$/)?.[1])
+        .filter(Boolean))]
+        .sort((a, b) => Number(b) - Number(a));
+      if (!years.length) {
+        const rangeDate = document.getElementById('payment-filter-to')?.value
+          || document.getElementById('payment-filter-from')?.value
+          || getLocalDateInputValue();
+        years.push(rangeDate.slice(0, 4));
       }
-      if (status) status.textContent = `Hiển thị ${result.payments.length} giao dịch.`;
+
+      body.innerHTML = years.map(year => `
+        <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <h3 class="border-b border-slate-200 bg-slate-100 px-4 py-3 text-sm font-bold text-slate-700">Năm ${escapeHtml(year)}</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[1250px] border-collapse text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600">
+                <tr>
+                  <th class="sticky left-0 z-20 min-w-56 border-b border-r border-slate-200 bg-slate-100 p-3">Học viên</th>
+                  <th class="min-w-36 border-b border-r border-slate-200 p-3">Trợ giảng phân công</th>
+                  <th class="min-w-32 border-b border-r border-slate-200 p-3">Cấp độ / lớp</th>
+                  ${Array.from({ length: 12 }, (_value, index) => `<th class="min-w-20 border-b border-r border-slate-200 bg-slate-100 p-2 text-center">Tháng ${index + 1}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${result.students.length
+                  ? result.students.map(student => {
+                    const levelAndType = [student.level, getStudentClassTypeValue(student)].filter(Boolean).join(' / ') || '—';
+                    const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
+                      const monthPayments = getPaymentsForStudentMonth(result.payments, student.id, year, monthIndex + 1);
+                      const paymentButtons = monthPayments.map(payment => {
+                        const paymentIndex = paymentHistoryData.indexOf(payment);
+                        return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem biên nhận ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xem biên nhận ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 font-mono font-bold text-emerald-800 hover:bg-emerald-100">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
+                      }).join(' ');
+                      return `<td class="border-r border-slate-100 p-2 text-center">${paymentButtons || '<span class="text-slate-300">—</span>'}</td>`;
+                    }).join('');
+                    return `<tr class="hover:bg-slate-50">
+                      <td class="sticky left-0 z-10 border-r border-slate-200 bg-white p-2.5">
+                        <div class="flex items-center gap-2">
+                          <img src="${escapeHtml(getAvatarDisplayUrl(student.avatar))}" onerror="handleAvatarImageError(this)" alt="" class="h-9 w-9 shrink-0 rounded-full border border-slate-200 object-cover">
+                          <div class="min-w-0"><div class="truncate font-bold text-slate-800">${escapeHtml(student.name || 'Chưa có tên')}</div><div class="font-mono text-[10px] text-slate-500">${escapeHtml(student.id || '')}</div></div>
+                        </div>
+                      </td>
+                      <td class="border-r border-slate-100 p-2.5">${escapeHtml(normalizeAssistants(student.assistants).join(', ') || 'Chưa phân công')}</td>
+                      <td class="border-r border-slate-100 p-2.5">${escapeHtml(levelAndType)}</td>
+                      ${monthCells}
+                    </tr>`;
+                  }).join('')
+                  : '<tr><td colspan="15" class="p-6 text-center text-slate-500">Không tìm thấy học viên phù hợp.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>`).join('');
+      body.querySelectorAll('[data-payment-detail]').forEach(button => {
+        button.addEventListener('click', () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)));
+      });
+      if (status) {
+        status.textContent = `Hiển thị ${result.students.length} học viên · ${result.payments.length} lượt thanh toán.`;
+      }
     }
 
     async function loadPaymentHistory(showMessage = false) {

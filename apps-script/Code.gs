@@ -102,6 +102,16 @@ function ensurePaymentSheet_() {
   return sheet;
 }
 
+function initPaymentSheet() {
+  ensurePaymentSheet_();
+  const result = {
+    status: 'success',
+    message: `Đã khởi tạo sheet "${TAB.PAYMENTS}" với định dạng ngày dd/MM.`
+  };
+  Logger.log(result.message);
+  return result;
+}
+
 function ensureStudentScheduleColumn_(sheet) {
   const lastColumn = Math.max(Number(sheet.getLastColumn()) || 0, 1);
   const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0];
