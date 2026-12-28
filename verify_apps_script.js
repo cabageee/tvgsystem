@@ -122,11 +122,20 @@ assert(
     && paymentHeadersMatch[1].includes("'receipt_url'")
     && paymentHeadersMatch[1].includes("'covered_months'")
     && paymentHeadersMatch[1].includes("'legacy_record'")
+    && paymentHeadersMatch[1].includes("'receipt_thumbnail_url'")
     && backend.includes("PAYMENTS: 'Payments'")
+    && backend.includes("TVG_PAYMENT_RECEIPT_THUMBNAIL:")
     && backend.includes("case 'addLegacyPayment':")
     && backend.includes("'addLegacyPayment'")
     && /function initPaymentSheet\(\) \{[\s\S]*?ensurePaymentSheet_\(\);[\s\S]*?\n\}/.test(backend),
   'The Payments sheet must support recorded and covered months plus legacy imports without amounts, package counts, or a transaction ID.'
+);
+assert(
+  sharedScript.includes("imageType: 'thumbnail'")
+    && sharedScript.includes('PAYMENT_RECEIPT_THUMBNAIL_CACHE_LIMIT = 24')
+    && sharedScript.includes('Mở ảnh gốc trên Google Drive')
+    && backend.includes("requestedImageType === 'thumbnail'"),
+  'Payment details must load a protected thumbnail first, cache it only for the current page session, and leave the full-size receipt available on demand.'
 );
 const paymentHistoryPage = fs.readFileSync(path.join(outputDirectory, 'PaymentHistory.html'), 'utf8');
 const paymentIndexPage = fs.readFileSync(path.join(outputDirectory, 'Index.html'), 'utf8');

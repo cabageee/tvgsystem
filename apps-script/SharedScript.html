@@ -431,10 +431,13 @@
     let scheduleCacheRequestId = 0;
     let activePaymentStudentId = '';
     let activePaymentReceiptUrl = '';
+    let activePaymentReceiptThumbnailUrl = '';
     let activePaymentObjectUrl = '';
     let activePaymentUploadSequence = 0;
     let paymentDetailsRequestSequence = 0;
     let paymentHistoryData = [], paymentStudentsData = [];
+    const PAYMENT_RECEIPT_THUMBNAIL_CACHE_LIMIT = 24;
+    const paymentReceiptThumbnailCache = new Map();
     const SCHEDULE_CACHE_STORAGE_KEY = 'TV_GLOBAL_SCHEDULE_CACHE';
     const SCHEDULE_CACHE_TTL_MS = 60 * 1000;
     let activeScheduleStudent = null;
@@ -1080,12 +1083,115 @@
       });
     }
 
+    async function createPaymentReceiptImageVariant(file, maxDimension, targetBytes, qualities) {
+      const objectUrl = URL.createObjectURL(file);
+
+      try {
+        const image = await new Promise((resolve, reject) => {
+          const element = new Image();
+          element.onload = () => resolve(element);
+          element.onerror = () => reject(new Error('Không thể đọc ảnh biên nhận để tối ưu.'));
+          element.src = objectUrl;
+        });
+        const longestSide = Math.max(image.naturalWidth, image.naturalHeight);
+        if (!longestSide) throw new Error('Ảnh biên nhận không hợp lệ.');
+        if (longestSide <= maxDimension && file.size <= targetBytes) return file;
+
+        const scale = Math.min(1, maxDimension / longestSide);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Trình duyệt không thể tối ưu ảnh biên nhận.');
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        let compressedBlob;
+        for (const quality of qualities) {
+          compressedBlob = await new Promise(resolve => {
+            canvas.toBlob(resolve, 'image/jpeg', quality);
+          });
+          if (!compressedBlob) throw new Error('Không thể nén ảnh biên nhận.');
+          if (compressedBlob.size <= targetBytes) break;
+        }
+
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'payment-receipt';
+        return new File([compressedBlob], `${baseName}.jpg`, {
+          type: 'image/jpeg',
+          lastModified: file.lastModified
+        });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    function optimizePaymentReceiptImage(file) {
+      return createPaymentReceiptImageVariant(
+        file,
+        2000,
+        1.5 * 1024 * 1024,
+        [0.88, 0.8, 0.72]
+      );
+    }
+
+    function createPaymentReceiptThumbnail(file) {
+      return createPaymentReceiptImageVariant(
+        file,
+        800,
+        180 * 1024,
+        [0.72, 0.62, 0.52]
+      );
+    }
+
+    function getPaymentReceiptThumbnailCache(receiptUrl) {
+      if (!paymentReceiptThumbnailCache.has(receiptUrl)) return '';
+      const dataUrl = paymentReceiptThumbnailCache.get(receiptUrl);
+      paymentReceiptThumbnailCache.delete(receiptUrl);
+      paymentReceiptThumbnailCache.set(receiptUrl, dataUrl);
+      return dataUrl;
+    }
+
+    function setPaymentReceiptThumbnailCache(receiptUrl, dataUrl) {
+      paymentReceiptThumbnailCache.delete(receiptUrl);
+      paymentReceiptThumbnailCache.set(receiptUrl, dataUrl);
+      while (paymentReceiptThumbnailCache.size > PAYMENT_RECEIPT_THUMBNAIL_CACHE_LIMIT) {
+        paymentReceiptThumbnailCache.delete(paymentReceiptThumbnailCache.keys().next().value);
+      }
+    }
+
+    function clearPaymentReceiptThumbnailCache() {
+      paymentReceiptThumbnailCache.clear();
+      const image = document.getElementById('payment-details-image');
+      if (image) {
+        image.removeAttribute('src');
+        image.classList.add('hidden');
+      }
+    }
+
+    async function paymentReceiptDataUrlToFile(dataUrl) {
+      const response = await fetch(dataUrl);
+      if (!response.ok) throw new Error('Không đọc được ảnh biên nhận cũ.');
+      const blob = await response.blob();
+      return new File([blob], 'payment-receipt.jpg', {
+        type: blob.type || 'image/jpeg'
+      });
+    }
+
     // Upload ảnh qua Google Apps Script để lưu vào Google Drive.
-    async function uploadAvatarFile(file, studentId, newStudent = false, uploadType = 'avatar') {
+    async function uploadAvatarFile(
+      file,
+      studentId,
+      newStudent = false,
+      uploadType = 'avatar',
+      relatedReceiptUrl = '',
+      isOptimizedPaymentImage = false
+    ) {
       if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
         throw new Error('Chỉ chấp nhận ảnh PNG, JPEG hoặc WebP.');
       }
-      if (file.size > 5 * 1024 * 1024) {
+      const uploadFile = uploadType === 'payment' && !isOptimizedPaymentImage
+        ? await optimizePaymentReceiptImage(file)
+        : file;
+      if (uploadFile.size > 5 * 1024 * 1024) {
         throw new Error('Ảnh không được vượt quá 5 MB.');
       }
 
@@ -1093,7 +1199,7 @@
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(uploadFile);
       });
       const requestId = `${uploadType}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
       const frameName = `drive-upload-${requestId}`;
@@ -1113,8 +1219,9 @@
         studentId: String(studentId || ''),
         newStudent: String(newStudent),
         uploadType,
-        fileName: file.name,
-        mimeType: file.type,
+        relatedReceiptUrl,
+        fileName: uploadFile.name,
+        mimeType: uploadFile.type,
         dataUrl
       };
       Object.entries(fields).forEach(([name, value]) => {
@@ -1786,6 +1893,7 @@
       if (modalId === 'modal-payment') {
         activePaymentStudentId = '';
         activePaymentReceiptUrl = '';
+        activePaymentReceiptThumbnailUrl = '';
         activePaymentUploadSequence++;
         if (activePaymentObjectUrl) URL.revokeObjectURL(activePaymentObjectUrl);
         activePaymentObjectUrl = '';
@@ -1821,7 +1929,7 @@
         <label class="block text-xs font-bold text-slate-700 uppercase">Ảnh biên nhận <span class="text-red-600">*</span>
           <input id="payment-receipt-file" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onchange="handlePaymentReceiptChange(this)" class="mt-1 block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-emerald-700 file:px-3 file:py-2 file:font-semibold file:text-white">
         </label>
-        <p id="payment-receipt-status" class="text-xs text-slate-500" role="status">Chọn hoặc chụp ảnh biên nhận để tải lên Drive.</p>
+        <p id="payment-receipt-status" class="text-xs text-slate-500" role="status">Ảnh biên nhận sẽ tự động được nén và tạo bản xem trước trước khi lưu.</p>
         <img id="payment-receipt-preview" alt="Ảnh biên nhận xem trước" class="hidden max-h-40 max-w-full rounded-lg border border-slate-200 object-contain">
         <label class="block text-xs font-bold text-slate-700 uppercase">Ghi chú
           <textarea id="payment-note" maxlength="1000" rows="2" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm" placeholder="Ghi chú nếu cần..."></textarea>
@@ -1831,6 +1939,7 @@
 
     function clearPaymentReceiptState() {
       activePaymentReceiptUrl = '';
+      activePaymentReceiptThumbnailUrl = '';
       if (activePaymentObjectUrl) URL.revokeObjectURL(activePaymentObjectUrl);
       activePaymentObjectUrl = '';
       const fileInput = document.getElementById('payment-receipt-file');
@@ -1838,7 +1947,7 @@
       const preview = document.getElementById('payment-receipt-preview');
       if (fileInput) fileInput.value = '';
       if (status) {
-        status.textContent = 'Chọn hoặc chụp ảnh biên nhận để tải lên Drive.';
+        status.textContent = 'Ảnh biên nhận sẽ tự động được nén và tạo bản xem trước trước khi lưu.';
         status.className = 'text-xs text-slate-500';
       }
       if (preview) {
@@ -1862,18 +1971,37 @@
         preview.classList.remove('hidden');
       }
       if (status) {
-        status.textContent = 'Đang tải ảnh biên nhận lên Google Drive...';
+        status.textContent = 'Đang tối ưu và tải ảnh biên nhận lên Google Drive...';
         status.className = 'text-xs font-semibold text-amber-700';
       }
       if (confirmButton) confirmButton.disabled = true;
 
       try {
         if (!studentId) throw new Error('Không xác định được học viên cần thanh toán.');
-        const receiptUrl = await uploadAvatarFile(file, studentId, false, 'payment');
+        const optimizedFile = await optimizePaymentReceiptImage(file);
+        const receiptUrl = await uploadAvatarFile(
+          optimizedFile,
+          studentId,
+          false,
+          'payment',
+          '',
+          true
+        );
         if (studentId !== activePaymentStudentId || uploadSequence !== activePaymentUploadSequence) return;
         activePaymentReceiptUrl = receiptUrl;
+        if (status) status.textContent = 'Đã lưu ảnh gốc, đang tạo ảnh xem trước...';
+        const thumbnailFile = await createPaymentReceiptThumbnail(optimizedFile);
+        const receiptThumbnailUrl = await uploadAvatarFile(
+          thumbnailFile,
+          studentId,
+          false,
+          'payment-thumbnail',
+          receiptUrl
+        );
+        if (studentId !== activePaymentStudentId || uploadSequence !== activePaymentUploadSequence) return;
+        activePaymentReceiptThumbnailUrl = receiptThumbnailUrl;
         if (status) {
-          status.textContent = 'Đã lưu ảnh biên nhận lên Google Drive.';
+          status.textContent = 'Đã lưu biên nhận và ảnh xem trước lên Google Drive.';
           status.className = 'text-xs font-semibold text-emerald-700';
         }
       } catch (error) {
@@ -1998,8 +2126,8 @@
         errorMessage.classList.remove('hidden');
         return;
       }
-      if (!activePaymentReceiptUrl) {
-        errorMessage.textContent = 'Vui lòng tải ảnh biên nhận lên Google Drive trước khi xác nhận.';
+      if (!activePaymentReceiptUrl || !activePaymentReceiptThumbnailUrl) {
+        errorMessage.textContent = 'Vui lòng tải ảnh biên nhận và ảnh xem trước lên Google Drive trước khi xác nhận.';
         errorMessage.classList.remove('hidden');
         return;
       }
@@ -2017,6 +2145,7 @@
             paidAt,
             paymentMethod,
             receiptUrl: activePaymentReceiptUrl,
+            receiptThumbnailUrl: activePaymentReceiptThumbnailUrl,
             note: String(document.getElementById('payment-note')?.value || '').trim()
           }
         });
@@ -2529,8 +2658,8 @@
           <div class="space-y-3 overflow-y-auto p-4">
             <div id="payment-details-summary" class="grid grid-cols-2 gap-2 text-xs"></div>
             <p id="payment-details-status" class="text-xs text-slate-500" role="status"></p>
-            <img id="payment-details-image" alt="Ảnh biên nhận thanh toán" class="hidden max-h-[60vh] w-full rounded-lg border border-slate-200 object-contain">
-            <a id="payment-details-drive-link" class="hidden text-xs font-bold text-emerald-800 underline" target="_blank" rel="noopener noreferrer">Mở biên nhận trên Google Drive</a>
+            <img id="payment-details-image" alt="Ảnh xem trước biên nhận thanh toán" class="hidden max-h-[60vh] w-full rounded-lg border border-slate-200 object-contain">
+            <a id="payment-details-drive-link" class="hidden text-xs font-bold text-emerald-800 underline" target="_blank" rel="noopener noreferrer">Mở ảnh gốc trên Google Drive</a>
           </div>
         </section>`;
       document.body.appendChild(modal);
@@ -2567,6 +2696,7 @@
       image.classList.add('hidden');
       image.removeAttribute('src');
       driveLink.classList.add('hidden');
+      status.className = 'text-xs text-slate-500';
       modal.classList.remove('hidden');
       if (!payment.receiptUrl) {
         status.textContent = payment.isLegacy
@@ -2574,21 +2704,56 @@
           : 'Giao dịch này chưa có ảnh biên nhận.';
         return;
       }
-      status.textContent = 'Đang tải ảnh biên nhận...';
+      driveLink.href = payment.receiptUrl;
+      driveLink.classList.remove('hidden');
+      const cachedThumbnail = getPaymentReceiptThumbnailCache(payment.receiptUrl);
+      if (cachedThumbnail) {
+        image.src = cachedThumbnail;
+        image.classList.remove('hidden');
+        status.textContent = 'Đang hiển thị ảnh xem trước đã lưu trong phiên. Mở ảnh gốc trên Drive để xem đầy đủ.';
+        return;
+      }
+
+      status.textContent = 'Đang tải ảnh xem trước...';
       try {
         const result = await apiCall('getPaymentReceipt', {
           studentId: payment.studentId,
-          receiptUrl: payment.receiptUrl
+          receiptUrl: payment.receiptUrl,
+          imageType: 'thumbnail'
         });
         if (requestSequence !== paymentDetailsRequestSequence) return;
         if (result?.status !== 'success' || !result.dataUrl) {
           throw new Error(result?.message || 'Không tải được ảnh biên nhận.');
         }
-        image.src = result.dataUrl;
+
+        let previewDataUrl = result.dataUrl;
+        let previewWasGenerated = false;
+        if (result.isThumbnail !== true) {
+          try {
+            const originalFile = await paymentReceiptDataUrlToFile(result.dataUrl);
+            const thumbnailFile = await createPaymentReceiptThumbnail(originalFile);
+            previewDataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error('Không đọc được ảnh xem trước.'));
+              reader.readAsDataURL(thumbnailFile);
+            });
+            previewWasGenerated = true;
+          } catch (thumbnailError) {
+            console.warn('Không tạo được ảnh xem trước cho biên nhận cũ:', thumbnailError);
+          }
+        }
+        if (requestSequence !== paymentDetailsRequestSequence) return;
+        image.src = previewDataUrl;
         image.classList.remove('hidden');
-        driveLink.href = payment.receiptUrl;
-        driveLink.classList.remove('hidden');
-        status.textContent = 'Ảnh biên nhận đã được tải an toàn từ Google Drive.';
+        if (result.isThumbnail === true || previewWasGenerated) {
+          setPaymentReceiptThumbnailCache(payment.receiptUrl, previewDataUrl);
+          status.textContent = previewWasGenerated
+            ? 'Đã tạo ảnh xem trước cho biên nhận cũ trong phiên. Mở ảnh gốc trên Drive để xem đầy đủ.'
+            : 'Ảnh xem trước đã tải. Mở ảnh gốc trên Drive để xem đầy đủ.';
+        } else {
+          status.textContent = 'Không tạo được ảnh xem trước; đang hiển thị ảnh gốc. Mở ảnh gốc trên Drive để xem đầy đủ.';
+        }
       } catch (error) {
         if (requestSequence !== paymentDetailsRequestSequence) return;
         status.textContent = `Không tải được ảnh biên nhận: ${error.message}`;
@@ -6456,6 +6621,7 @@
           throw new Error('Apps Script chưa cấp quyền truy cập hệ thống theo dõi công việc. Hãy cập nhật deployment bằng tracker-backend.gs.txt rồi thử lại.');
         }
         const identityName = String(identity.name || username).trim();
+        clearPaymentReceiptThumbnailCache();
         sessionStorage.removeItem('TV_GLOBAL_TRACKER_TOKEN');
         sessionStorage.removeItem('TV_GLOBAL_ROLE');
         sessionStorage.removeItem('TV_GLOBAL_USER');
@@ -6568,6 +6734,7 @@
     }
 
     async function logout() {
+      clearPaymentReceiptThumbnailCache();
       const token = sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN');
       if (dataRefreshTimer) {
         clearTimeout(dataRefreshTimer);

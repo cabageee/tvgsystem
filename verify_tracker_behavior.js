@@ -847,7 +847,8 @@ function makeSheet(rows) {
 
 const paymentHeaders = [
   'paid_at', 'student_id', 'student_name', 'assistant_name', 'academic_level',
-  'class_type', 'payment_method', 'receipt_url', 'recorded_by', 'note'
+  'class_type', 'payment_method', 'receipt_url', 'recorded_by', 'note',
+  'covered_months', 'legacy_record', 'receipt_thumbnail_url'
 ];
 const paymentStudentHeader = Array(14).fill('');
 paymentStudentHeader[0] = 'ID';
@@ -941,7 +942,7 @@ assert.deepStrictEqual(
 );
 assert.deepStrictEqual(
   paymentAccessSheet.rows[paymentAccessSheet.rows.length - 1].slice(10),
-  ['2026-12,2027-01,2027-02', true],
+  ['2026-12,2027-01,2027-02', true, '', ''],
   'Legacy payment records must persist coverage and legacy status separately from paid date.'
 );
 const managerPaymentHistory = context.getPayments_({ role: 'manager', name: 'Manager' }).payments;
@@ -2035,6 +2036,7 @@ receiptStudentValues[9] = 'Chưa đóng';
 receiptStudentValues[12] = 'An';
 receiptStudentValues[13] = 'Thường';
 const receiptStudentSheet = makeSheet([receiptStudentHeaders, receiptStudentValues]);
+const receiptInactiveSheet = makeSheet([Array(15).fill('')]);
 const receiptAttendanceSheet = makeSheet([
   Array(43).fill(''),
   ['HV600', 'Học viên thanh toán', '27/12/2026', ...Array(40).fill('')]
@@ -2045,8 +2047,11 @@ const receiptOriginalGetPaymentFolder = context.getPaymentReceiptFolder_;
 const receiptOriginalDriveApp = context.DriveApp;
 const receiptFolderId = 'private-payment-folder';
 const receiptUrl = 'https://drive.google.com/file/d/receiptFile_01/view';
+const receiptThumbnailUrl = 'https://drive.google.com/file/d/receiptThumb_01/view';
 context.requireSheet_ = name => name === 'ThongTinHocSinh'
   ? receiptStudentSheet
+  : name === 'HocVienNghiHoc'
+    ? receiptInactiveSheet
   : name === 'DiemDanh'
     ? receiptAttendanceSheet
     : name === 'Payments'
@@ -2055,10 +2060,17 @@ context.requireSheet_ = name => name === 'ThongTinHocSinh'
 context.getPaymentReceiptFolder_ = () => ({ getId: () => receiptFolderId });
 context.DriveApp = {
   getFileById: fileId => {
-    assert.strictEqual(fileId, 'receiptFile_01');
+    assert(
+      ['receiptFile_01', 'receiptThumb_01'].includes(fileId),
+      `Unexpected receipt file requested: ${fileId}`
+    );
     let hasParent = true;
     return {
       getMimeType: () => 'image/jpeg',
+      getDescription: () => fileId === 'receiptThumb_01'
+        ? 'TVG_PAYMENT_RECEIPT_THUMBNAIL:receiptFile_01'
+        : '',
+      getBlob: () => makeMockBlob(fileId === 'receiptThumb_01' ? 'thumbnail' : 'original'),
       getParents: () => ({
         hasNext: () => hasParent,
         next: () => {
@@ -2077,6 +2089,7 @@ const paymentWithReceipt = context.processPayment(
     paidAt: '2026-12-27',
     paymentMethod: 'Tiền mặt',
     receiptUrl,
+    receiptThumbnailUrl,
     note: 'Đã nhận biên nhận'
   },
   { role: 'manager', name: 'Manager' }
@@ -2087,6 +2100,7 @@ assert.strictEqual(receiptPaymentSheet.rows[1][1], 'HV600');
 assert.strictEqual(receiptPaymentSheet.rows[1][3], 'An');
 assert.strictEqual(receiptPaymentSheet.rows[1][6], 'Tiền mặt');
 assert.strictEqual(receiptPaymentSheet.rows[1][7], receiptUrl);
+assert.strictEqual(receiptPaymentSheet.rows[1][12], receiptThumbnailUrl);
 assert.strictEqual(receiptPaymentSheet.rows[1][8], 'Manager');
 assert.strictEqual(receiptPaymentSheet.rows[1][9], 'Đã nhận biên nhận');
 assert.strictEqual(
@@ -2095,6 +2109,28 @@ assert.strictEqual(
   'Payment dates must retain a full year value for filtering.'
 );
 assert(!receiptPaymentSheet.rows[1].some(value => typeof value === 'number'), 'Payment history must not record package counts or amounts.');
+const receiptThumbnail = context.getPaymentReceipt_(
+  { role: 'teacher', name: 'An' },
+  'HV600',
+  receiptUrl,
+  'thumbnail'
+);
+assert.strictEqual(receiptThumbnail.isThumbnail, true);
+assert.strictEqual(
+  receiptThumbnail.dataUrl,
+  `data:image/jpeg;base64,${Buffer.from('thumbnail').toString('base64')}`,
+  'Authorized receipt preview requests must return the linked thumbnail rather than the original image.'
+);
+assert.throws(
+  () => context.getPaymentReceipt_(
+    { role: 'teacher', name: 'Bình' },
+    'HV600',
+    receiptUrl,
+    'thumbnail'
+  ),
+  /không có quyền xem biên nhận/,
+  'Teachers must not retrieve receipt thumbnails for students assigned to someone else.'
+);
 context.requireSheet_ = receiptOriginalRequireSheet;
 context.getPaymentReceiptFolder_ = receiptOriginalGetPaymentFolder;
 context.DriveApp = receiptOriginalDriveApp;
