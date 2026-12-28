@@ -322,11 +322,65 @@ assert.deepStrictEqual(
 );
 assert(
   sharedScript.includes('function showLegacyPaymentImport()')
+    && sharedScript.includes('id="legacy-payment-assistant-filter"')
+    && sharedScript.includes('function updateLegacyPaymentStudentOptions()')
     && sharedScript.includes("apiCall('addLegacyPayment'")
     && sharedScript.includes('Combo · 3 tháng')
     && sharedScript.includes('Chọn tháng bắt đầu để xem các tháng sẽ được ghi nhận.')
     && sharedScript.includes('if (!payment.receiptUrl)'),
   'Managers and directors must be able to import old payment history with clear coverage preview and optional receipts.'
+);
+const legacyStudentOptionsSource = sharedScript.match(/function updateLegacyPaymentStudentOptions\(\) \{[\s\S]*?\n    \}/);
+assert(legacyStudentOptionsSource, 'Legacy payment student selection must be filterable by assigned assistant.');
+const legacyAssistantFilter = { value: 'An' };
+const legacyStudentSelect = { value: 'HV001', innerHTML: '' };
+const legacyPaymentStudents = [
+  { id: 'HV001', name: 'Học viên An', assistants: ['An'] },
+  { id: 'HV002', name: 'Học viên Bình', assistants: ['Bình', 'An'] },
+  { id: 'HV003', name: 'Học viên Chưa phân công', assistants: [] }
+];
+const renderLegacyStudentOptions = new Function(
+  'document',
+  'paymentStudentsData',
+  'normalizeAssistants',
+  'escapeHtml',
+  `${legacyStudentOptionsSource[0]}\nreturn updateLegacyPaymentStudentOptions();`
+);
+const legacyDropdownDocument = {
+  getElementById: id => id === 'legacy-payment-assistant-filter' ? legacyAssistantFilter
+    : id === 'legacy-payment-student' ? legacyStudentSelect : null
+};
+renderLegacyStudentOptions(
+  legacyDropdownDocument,
+  legacyPaymentStudents,
+  value => Array.isArray(value) ? value : String(value || '').split(',').map(name => name.trim()).filter(Boolean),
+  value => String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character])
+);
+assert(
+  legacyStudentSelect.innerHTML.includes('HV001')
+    && legacyStudentSelect.innerHTML.includes('HV002')
+    && legacyStudentSelect.innerHTML.includes('Bình, An')
+    && !legacyStudentSelect.innerHTML.includes('HV003')
+    && legacyStudentSelect.value === 'HV001',
+  'Assistant filtering must include all assigned students, show their assigned assistants, and preserve a matching student.'
+);
+legacyAssistantFilter.value = '__UNASSIGNED__';
+renderLegacyStudentOptions(
+  legacyDropdownDocument,
+  legacyPaymentStudents,
+  value => Array.isArray(value) ? value : String(value || '').split(',').map(name => name.trim()).filter(Boolean),
+  value => String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character])
+);
+assert(
+  legacyStudentSelect.innerHTML.includes('HV003')
+    && legacyStudentSelect.innerHTML.includes('Chưa phân công')
+    && !legacyStudentSelect.innerHTML.includes('HV001')
+    && legacyStudentSelect.value === 'HV003',
+  'The unassigned assistant filter must show only unassigned students and select a valid student.'
 );
 assert(
   sharedScript.includes('Array.from({ length: 12 }')

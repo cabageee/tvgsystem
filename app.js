@@ -2221,9 +2221,14 @@
             <button type="button" onclick="closeModal('modal-legacy-payment')" aria-label="Đóng" class="rounded-lg px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white">&times;</button>
           </div>
           <form id="legacy-payment-form" class="space-y-4 p-4 sm:p-5">
-            <label class="block text-xs font-bold text-slate-700">Học viên đang theo học
-              <select id="legacy-payment-student" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"></select>
-            </label>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="block text-xs font-bold text-slate-700">Lọc theo trợ giảng
+                <select id="legacy-payment-assistant-filter" onchange="updateLegacyPaymentStudentOptions()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"></select>
+              </label>
+              <label class="block text-xs font-bold text-slate-700">Học viên đang theo học
+                <select id="legacy-payment-student" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"></select>
+              </label>
+            </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label class="block text-xs font-bold text-slate-700">Ngày thanh toán
                 <input id="legacy-payment-date" type="date" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
@@ -2281,6 +2286,31 @@
       return modal;
     }
 
+    function updateLegacyPaymentStudentOptions() {
+      const assistantFilter = document.getElementById('legacy-payment-assistant-filter');
+      const studentSelect = document.getElementById('legacy-payment-student');
+      if (!assistantFilter || !studentSelect) return;
+      const selectedAssistant = assistantFilter.value;
+      const selectedStudentId = studentSelect.value;
+      const students = [...paymentStudentsData]
+        .filter(student => {
+          const assistants = normalizeAssistants(student.assistants);
+          if (selectedAssistant === '__UNASSIGNED__') return assistants.length === 0;
+          return !selectedAssistant || assistants.includes(selectedAssistant);
+        })
+        .sort((left, right) => String(left.name || '').localeCompare(String(right.name || ''), 'vi'));
+      studentSelect.innerHTML = students.length
+        ? students.map(student => {
+          const assistants = normalizeAssistants(student.assistants);
+          const assignmentLabel = assistants.length ? assistants.join(', ') : 'Chưa phân công';
+          return `<option value="${escapeHtml(String(student.id || ''))}">${escapeHtml(student.name || 'Chưa có tên')} · ${escapeHtml(String(student.id || ''))} — ${escapeHtml(assignmentLabel)}</option>`;
+        }).join('')
+        : '<option value="">Không có học viên trong nhóm trợ giảng này</option>';
+      studentSelect.value = students.some(student => String(student.id || '') === selectedStudentId)
+        ? selectedStudentId
+        : String(students[0]?.id || '');
+    }
+
     function showLegacyPaymentImport() {
       if (!['director', 'manager'].includes(currentUserRole)) {
         showToast('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.', 'error');
@@ -2292,6 +2322,7 @@
       }
       const modal = ensureLegacyPaymentModal();
       const studentSelect = document.getElementById('legacy-payment-student');
+      const assistantFilter = document.getElementById('legacy-payment-assistant-filter');
       const paidAt = document.getElementById('legacy-payment-date');
       const periodStart = document.getElementById('legacy-payment-period-start');
       const monthCount = document.getElementById('legacy-payment-month-count');
@@ -2299,10 +2330,20 @@
       const note = document.getElementById('legacy-payment-note');
       const error = document.getElementById('legacy-payment-error');
       const today = getLocalDateInputValue();
-      studentSelect.innerHTML = [...paymentStudentsData]
-        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi'))
-        .map(student => `<option value="${escapeHtml(student.id)}">${escapeHtml(student.name || 'Chưa có tên')} · ${escapeHtml(student.id)}</option>`)
-        .join('');
+      const assistants = [...new Set(paymentStudentsData.flatMap(student =>
+        normalizeAssistants(student.assistants)
+      ))].sort((left, right) => left.localeCompare(right, 'vi'));
+      const hasUnassignedStudents = paymentStudentsData.some(student =>
+        normalizeAssistants(student.assistants).length === 0
+      );
+      assistantFilter.innerHTML = `<option value="">Tất cả trợ giảng</option>${hasUnassignedStudents
+        ? '<option value="__UNASSIGNED__">Chưa phân công</option>'
+        : ''}${assistants.map(name =>
+          `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
+        ).join('')}`;
+      assistantFilter.value = '';
+      studentSelect.innerHTML = '';
+      updateLegacyPaymentStudentOptions();
       paidAt.value = today;
       periodStart.value = today.slice(0, 7);
       monthCount.value = '1';

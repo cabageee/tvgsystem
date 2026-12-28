@@ -1,4 +1,4 @@
-const CACHE_NAME = 'thien-vy-global-v103';
+const CACHE_NAME = 'thien-vy-global-v104';
 const APP_FILES = [
   './',
   './index.html',
