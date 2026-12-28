@@ -96,8 +96,9 @@ assert(
   'Managers must use the director dashboard and admin pages, including when restoring an older teacher-role session.'
 );
 assert(
-  sharedScript.includes("'page-payment-history': '?page=index'")
-    && sharedScript.includes("APP_PAGE_ROUTES[currentUserRole === 'teacher' ? 'page-teacher-attendance' : 'page-admin-master']")
+  pageMap['payment-history'] === 'PaymentHistory'
+    && sharedScript.includes("'page-payment-history': '?page=payment-history'")
+    && sharedScript.includes('const route = APP_PAGE_ROUTES[pageId];')
     && sharedScript.includes("apiCall('getPayments')")
     && sharedScript.includes("apiCall('getPaymentReceipt'")
     && sharedScript.includes("apiCall('processPayment'"),
@@ -117,25 +118,24 @@ assert(
     && /function initPaymentSheet\(\) \{[\s\S]*?ensurePaymentSheet_\(\);[\s\S]*?\n\}/.test(backend),
   'The Payments sheet must support recorded and covered months plus legacy imports without amounts, package counts, or a transaction ID.'
 );
+const paymentHistoryPage = fs.readFileSync(path.join(outputDirectory, 'PaymentHistory.html'), 'utf8');
 const paymentIndexPage = fs.readFileSync(path.join(outputDirectory, 'Index.html'), 'utf8');
 assert(
-  paymentIndexPage.includes('id="page-payment-history"')
-    && paymentIndexPage.includes('id="payment-history-body"')
-    && paymentIndexPage.includes('Theo dõi tháng đã đóng')
-    && !paymentIndexPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
-    && paymentIndexPage.includes('onclick="resetPaymentHistoryFilters()"')
-    && paymentIndexPage.includes('id="payment-history-status" class="sr-only"')
-    && paymentIndexPage.includes('id="payment-filter-assistant"')
-    && teacherAttendancePage.includes('id="page-payment-history"')
-    && teacherAttendancePage.includes('Theo dõi tháng đã đóng')
-    && !teacherAttendancePage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
-    && teacherAttendancePage.includes('id="payment-filter-assistant"')
+  paymentHistoryPage.includes('data-app-page="page-payment-history"')
+    && paymentHistoryPage.includes('id="page-payment-history"')
+    && !paymentHistoryPage.includes('id="page-admin-master"')
+    && paymentHistoryPage.includes('id="payment-history-body"')
+    && paymentHistoryPage.includes('Theo dõi tháng đã đóng')
+    && !paymentHistoryPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
+    && paymentHistoryPage.includes('onclick="resetPaymentHistoryFilters()"')
+    && paymentHistoryPage.includes('id="payment-history-status" class="sr-only"')
+    && paymentHistoryPage.includes('id="payment-filter-assistant"')
+    && !paymentIndexPage.includes('id="page-payment-history"')
+    && !teacherAttendancePage.includes('id="page-payment-history"')
     && !sharedScript.includes('Hiển thị ${result.students.length} học viên')
     && sharedScript.includes('function resetPaymentHistoryFilters()')
-    && paymentIndexPage.includes('Tìm học viên')
-    && teacherAttendancePage.includes('Tìm học viên')
-    && paymentIndexPage.includes('Trợ giảng phân công')
-    && teacherAttendancePage.includes('Trợ giảng phân công')
+    && paymentHistoryPage.includes('Tìm học viên')
+    && paymentHistoryPage.includes('Trợ giảng phân công')
     && sharedScript.includes('payment-filter-from')
     && sharedScript.includes('payment-filter-to'),
   'Payment history must have compact student, assigned-assistant, and date filters without the removed helper text or visible record count.'

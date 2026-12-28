@@ -12,6 +12,7 @@ const APP_FILES = [
   './teachers.html',
   './levels.html',
   './teacher-attendance.html',
+  './payment-history.html',
   './change-password.html',
   './app.js',
   './app.css',

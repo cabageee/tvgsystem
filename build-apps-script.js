@@ -12,6 +12,7 @@ const pageDefinitions = [
   { key: 'teachers', source: 'teachers.html', output: 'Teachers.html', sharedApp: true },
   { key: 'levels', source: 'levels.html', output: 'Levels.html', sharedApp: true },
   { key: 'teacher-attendance', source: 'teacher-attendance.html', output: 'TeacherAttendance.html', sharedApp: true },
+  { key: 'payment-history', source: 'payment-history.html', output: 'PaymentHistory.html', sharedApp: true },
   { key: 'change-password', source: 'change-password.html', output: 'ChangePassword.html', sharedApp: true },
   { key: 'weekly-schedule', source: 'weekly-schedule.html', output: 'WeeklySchedule.html', sharedApp: true },
   { key: 'schedule', source: 'apps-script/Schedule.html', output: 'Schedule.html', sharedApp: false },
@@ -109,7 +110,7 @@ function createSharedScript() {
       'page-teacher-attendance': '?page=teacher-attendance',
       'page-change-password': '?page=change-password',
       'page-director-weekly-schedule': '?page=weekly-schedule',
-      'page-payment-history': '?page=index'
+      'page-payment-history': '?page=payment-history'
     };`,
     'Apps Script page route links'
   );

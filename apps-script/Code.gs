@@ -390,6 +390,7 @@ const APP_SCRIPT_PAGE_FILES_ = Object.freeze({
   'teachers': 'Teachers',
   'levels': 'Levels',
   'teacher-attendance': 'TeacherAttendance',
+  'payment-history': 'PaymentHistory',
   'change-password': 'ChangePassword',
   'weekly-schedule': 'WeeklySchedule',
   'schedule': 'Schedule',

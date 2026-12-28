@@ -2549,7 +2549,7 @@
       'page-teacher-attendance': 'teacher-attendance.html',
       'page-change-password': 'change-password.html',
       'page-director-weekly-schedule': 'weekly-schedule.html',
-      'page-payment-history': 'index.html'
+      'page-payment-history': 'payment-history.html'
     };
 
     function showPage(pageId) {
@@ -2568,9 +2568,7 @@
         showToast('Trang này chỉ dành cho giám đốc.', 'error');
         pageId = 'page-teacher-attendance';
       }
-      const route = pageId === 'page-payment-history'
-        ? APP_PAGE_ROUTES[currentUserRole === 'teacher' ? 'page-teacher-attendance' : 'page-admin-master']
-        : APP_PAGE_ROUTES[pageId];
+      const route = APP_PAGE_ROUTES[pageId];
       if (!route) return;
       if (window.location.pathname.split('/').pop() !== route) {
         sessionStorage.setItem('TV_GLOBAL_PAGE', pageId);
@@ -2578,14 +2576,6 @@
         return;
       }
       const target = document.getElementById(pageId);
-      if (pageId === 'page-payment-history' || pageId === 'page-admin-master') {
-        document.getElementById('page-payment-history')?.classList.toggle('hidden', pageId !== 'page-payment-history');
-        document.getElementById('page-admin-master')?.classList.toggle('hidden', pageId !== 'page-admin-master');
-      }
-      if (pageId === 'page-payment-history' || pageId === 'page-teacher-attendance') {
-        document.getElementById('page-payment-history')?.classList.toggle('hidden', pageId !== 'page-payment-history');
-        document.getElementById('page-teacher-attendance')?.classList.toggle('hidden', pageId !== 'page-teacher-attendance');
-      }
       if (target) target.classList.remove('hidden');
       if (pageId === 'page-director-list') {
         const isTeacherScheduleView = currentUserRole === 'teacher';
@@ -6416,9 +6406,12 @@
 
       const badge = document.getElementById('user-role-badge');
       document.getElementById('renumber-student-ids-button')?.classList.toggle('hidden', role !== 'director');
-      const restoredPage = fromSession
-        ? sessionStorage.getItem('TV_GLOBAL_PAGE') || document.body.dataset.appPage
-        : '';
+      const currentRoutePage = document.body.dataset.appPage;
+      const restoredPage = currentRoutePage === 'page-payment-history'
+        ? currentRoutePage
+        : fromSession
+          ? sessionStorage.getItem('TV_GLOBAL_PAGE') || currentRoutePage
+          : '';
       if (['director', 'manager'].includes(role)) {
         const isManager = role === 'manager';
         badge.innerText = isManager ? 'Manager' : 'Admin';
