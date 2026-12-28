@@ -23,6 +23,11 @@ assert(
     && sharedScript.includes("currentRoutePage || (fromSession ? sessionStorage.getItem('TV_GLOBAL_PAGE') : '')"),
   'The Apps Script bundle must honor the requested route and return teachers to their home page.'
 );
+assert(
+  sharedScript.includes("document.querySelectorAll('.home-brand').forEach(link => {")
+    && sharedScript.includes('link.addEventListener(\'click\', handleHomeBrandClick)'),
+  'Clicking the brand in any app page must use the explicit home route handler.'
+);
 const teacherAttendancePage = fs.readFileSync(path.join(outputDirectory, 'TeacherAttendance.html'), 'utf8');
 assert(
   teacherAttendancePage.includes('href="?page=assignments" onclick="sessionStorage.setItem(\'TV_GLOBAL_PAGE\', \'page-director-list\')"')

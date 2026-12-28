@@ -379,6 +379,20 @@ new Function('sessionStorage', teacherHomeLink[1])({
   }
 });
 assert.strictEqual(selectedHomeRoute, 'page-admin-master');
+const homeBrandClickSource = appJs.match(/function handleHomeBrandClick\(event\) \{[\s\S]*?\n    \}/);
+assert(homeBrandClickSource, 'The home brand must have an explicit home navigation handler.');
+let homeNavigationPrevented = false;
+let selectedBrandPage = '';
+new Function(
+  'event',
+  'showPage',
+  `${homeBrandClickSource[0]}\nreturn handleHomeBrandClick(event);`
+)(
+  { preventDefault() { homeNavigationPrevented = true; } },
+  page => { selectedBrandPage = page; }
+);
+assert(homeNavigationPrevented, 'The home brand must not follow a stale browser route.');
+assert.strictEqual(selectedBrandPage, 'page-admin-master', 'The home brand must select the director overview.');
 const dateFormatterSource = appJs.match(/function formatDateInputValue\(value, includeYear = true\) \{[\s\S]*?\n    \}/);
 assert(dateFormatterSource, 'Date input formatter must be present in app.js.');
 const formatDateInputValue = new Function(`${dateFormatterSource[0]}\nreturn formatDateInputValue;`)();

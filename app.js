@@ -2872,6 +2872,15 @@
       if (pageId === 'page-payment-history') void loadPaymentHistory();
     }
 
+    function handleHomeBrandClick(event) {
+      event.preventDefault();
+      showPage('page-admin-master');
+    }
+
+    document.querySelectorAll('.home-brand').forEach(link => {
+      link.addEventListener('click', handleHomeBrandClick);
+    });
+
     function updateTrackerNavigation() {
       const teacherLink = document.getElementById('teacher-tracker-link');
       const managerLink = document.getElementById('manager-tracker-link');
