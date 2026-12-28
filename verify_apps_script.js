@@ -133,6 +133,7 @@ assert(
     && (paymentHistoryPage.match(/placeholder="dd\/mm\/yyyy"/g) || []).length === 2
     && (paymentHistoryPage.match(/class="payment-filter-native-date-picker"/g) || []).length === 2
     && (paymentHistoryPage.match(/class="payment-filter-calendar-button"/g) || []).length === 2
+    && (paymentHistoryPage.match(/ui-icon--calendar fa-solid fa-calendar-days/g) || []).length === 2
     && paymentHistoryPage.includes('right: 0;')
     && paymentHistoryPage.includes('#app-container input.payment-filter-native-date-picker')
     && paymentHistoryPage.includes('min-height: 1px !important;')
