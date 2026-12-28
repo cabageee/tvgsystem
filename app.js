@@ -21,6 +21,9 @@
       INACTIVE: 'TV_GLOBAL_INACTIVE_STUDENTS',
       LEVELS: 'TV_GLOBAL_CUSTOM_LEVELS'
     };
+    const DATA_CACHE_DB_NAME = 'thien-vy-global-data';
+    const DATA_CACHE_STORE_NAME = 'snapshots';
+    const DATA_CACHE_DB_VERSION = 1;
     const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23f1f5f9'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%2394a3b8'/%3E%3Cpath d='M10 58c2-12 10-18 22-18s20 6 22 18' fill='%2394a3b8'/%3E%3C/svg%3E";
 
     const UI_ICON_CLASSES = {
@@ -789,6 +792,11 @@
 
       const showInitialLoading = !studentDataLoadSucceeded;
       if (loading && showInitialLoading) loading.classList.remove('hidden');
+      setDataSyncStatus(
+        showInitialLoading
+          ? 'Đang tải dữ liệu mới từ Google Sheet...'
+          : 'Đang cập nhật dữ liệu từ Google Sheet...'
+      );
       if (refreshButton) {
         refreshButton.disabled = true;
         refreshButton.setAttribute('aria-busy', 'true');
@@ -798,6 +806,22 @@
       const requestMutationVersion = dataRefreshVersion;
       dataFetchPromise = (async () => {
         try {
+          if (!studentDataLoadSucceeded) {
+            const cachedSnapshot = await readDataCacheForCurrentUser();
+            if (sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') !== requestToken || !currentUserRole) {
+              return false;
+            }
+            if (cachedSnapshot && !studentDataLoadSucceeded) {
+              applyDataSnapshot(cachedSnapshot.data);
+              studentDataLoadSucceeded = true;
+              if (loading) loading.classList.add('hidden');
+              setDataSyncStatus(
+                `Đang hiển thị dữ liệu đã lưu lúc ${new Date(cachedSnapshot.savedAt).toLocaleString('vi-VN')}; đang đồng bộ...`
+              );
+              updateAllViews(true);
+            }
+          }
+
           const res = await apiCall('getData');
 
           if (!res || res.status !== 'success') {
@@ -809,70 +833,21 @@
 
           lastDataRefreshAt = Date.now();
           dataFetchedMutationVersion = requestMutationVersion;
-          const previousData = JSON.stringify([
-            studentsData,
-            inactiveStudentsData,
-            assistantTeachers,
-            customLevelsList,
-            trackerManagerName
-          ]);
-          const students = Array.isArray(res.students)
-            ? res.students
-            : Array.isArray(res.data)
-              ? res.data
-              : [];
-
-          studentsData = students;
+          applyDataSnapshot(res);
           studentDataLoadSucceeded = true;
-          recalculateCompletedSessions();
-
-          inactiveStudentsData = Array.isArray(res.inactive)
-            ? res.inactive
-            : [];
-
-          const fetchedTeachers = Array.isArray(res.teachers)
-            ? res.teachers
-              .map(teacher => {
-                if (typeof teacher === 'string') return teacher;
-                return teacher?.name || '';
-              })
-              .filter(Boolean)
-            : [];
-
-          if (Array.isArray(res.teachers)) {
-            assistantTeachers = fetchedTeachers;
-          }
-
-          if (Array.isArray(res.levels)) {
-            customLevelsList = res.levels.filter(level => !getStudentClassTypeValue(level));
-          } else if (Array.isArray(res.config?.customLevels)) {
-            customLevelsList = res.config.customLevels.filter(level => !getStudentClassTypeValue(level));
-          }
-          trackerManagerName = String(res.config?.trackerManager || '').trim();
-          trackerManagerLoaded = true;
-          if (currentUserRole !== 'director') {
-            const resolvedRole = trackerManagerName === currentUserName ? 'manager' : 'teacher';
-            if (currentUserRole !== resolvedRole) {
-              loginAs(resolvedRole, currentUserName, true);
-            }
-          }
-
-          const hasChanged = previousData !== JSON.stringify([
-            studentsData,
-            inactiveStudentsData,
-            assistantTeachers,
-            customLevelsList,
-            trackerManagerName
-          ]);
-          if (hasChanged) {
-            updateAllViews(true);
-          }
-          updateTrackerNavigation();
+          saveAllDataToLocalStorage();
+          setDataSyncStatus(`Đã đồng bộ dữ liệu lúc ${new Date().toLocaleTimeString('vi-VN')}.`);
 
           return true;
         } catch (err) {
           if (sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') !== requestToken) return false;
           console.error('Lỗi tải dữ liệu từ Google Sheet:', err);
+          setDataSyncStatus(
+            studentDataLoadSucceeded
+              ? 'Đang dùng dữ liệu đã lưu trên thiết bị; chưa cập nhật được từ Google Sheet.'
+              : 'Không thể tải dữ liệu từ Google Sheet.',
+            true
+          );
 
           if (isManual) {
             showToast(`Không tải được dữ liệu: ${err.message}`, 'error');
@@ -901,6 +876,136 @@
         showToast(`Đã tải ${studentsData.length} học viên từ Google Sheet`);
       }
       return refreshed;
+    }
+
+    function setDataSyncStatus(message, isError = false) {
+      const status = document.getElementById('data-sync-status');
+      if (!status) return;
+      status.textContent = message;
+      status.className = `w-full text-right text-[10px] ${isError ? 'text-red-700' : 'text-slate-500'}`;
+    }
+
+    function applyDataSnapshot(snapshot) {
+      const previousData = JSON.stringify([
+        studentsData,
+        inactiveStudentsData,
+        assistantTeachers,
+        customLevelsList,
+        trackerManagerName
+      ]);
+      const students = Array.isArray(snapshot.students)
+        ? snapshot.students
+        : Array.isArray(snapshot.data)
+          ? snapshot.data
+          : [];
+
+      studentsData = students;
+      recalculateCompletedSessions();
+      inactiveStudentsData = Array.isArray(snapshot.inactive) ? snapshot.inactive : [];
+
+      if (Array.isArray(snapshot.teachers)) {
+        assistantTeachers = snapshot.teachers
+          .map(teacher => typeof teacher === 'string' ? teacher : teacher?.name || '')
+          .filter(Boolean);
+      }
+
+      if (Array.isArray(snapshot.levels)) {
+        customLevelsList = snapshot.levels.filter(level => !getStudentClassTypeValue(level));
+      } else if (Array.isArray(snapshot.config?.customLevels)) {
+        customLevelsList = snapshot.config.customLevels.filter(level => !getStudentClassTypeValue(level));
+      }
+      trackerManagerName = String(snapshot.config?.trackerManager || '').trim();
+      trackerManagerLoaded = true;
+      if (currentUserRole !== 'director') {
+        const resolvedRole = trackerManagerName === currentUserName ? 'manager' : 'teacher';
+        if (currentUserRole !== resolvedRole) loginAs(resolvedRole, currentUserName, true);
+      }
+
+      const hasChanged = previousData !== JSON.stringify([
+        studentsData,
+        inactiveStudentsData,
+        assistantTeachers,
+        customLevelsList,
+        trackerManagerName
+      ]);
+      if (hasChanged) updateAllViews(true);
+      updateTrackerNavigation();
+    }
+
+    function dataCacheAccountKey() {
+      const accountName = String(currentUserName || '').trim().toLocaleLowerCase('vi');
+      return accountName ? `account:${accountName}` : '';
+    }
+
+    function openDataCacheDatabase() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('Trình duyệt không hỗ trợ IndexedDB.'));
+          return;
+        }
+        const request = indexedDB.open(DATA_CACHE_DB_NAME, DATA_CACHE_DB_VERSION);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(DATA_CACHE_STORE_NAME)) {
+            request.result.createObjectStore(DATA_CACHE_STORE_NAME, { keyPath: 'accountKey' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Không mở được bộ nhớ đệm dữ liệu.'));
+        request.onblocked = () => reject(new Error('Bộ nhớ đệm dữ liệu đang bị chặn bởi một tab khác.'));
+      });
+    }
+
+    async function readDataCacheForCurrentUser() {
+      const accountKey = dataCacheAccountKey();
+      if (!accountKey) return null;
+      let database;
+      try {
+        database = await openDataCacheDatabase();
+        const snapshot = await new Promise((resolve, reject) => {
+          const transaction = database.transaction(DATA_CACHE_STORE_NAME, 'readonly');
+          const request = transaction.objectStore(DATA_CACHE_STORE_NAME).get(accountKey);
+          request.onsuccess = () => resolve(request.result || null);
+          request.onerror = () => reject(request.error || new Error('Không đọc được dữ liệu lưu trên thiết bị.'));
+        });
+        if (!snapshot || !Number.isFinite(snapshot.savedAt) || !snapshot.data
+          || !Array.isArray(snapshot.data.students)) return null;
+        return snapshot;
+      } catch (error) {
+        console.warn('Không thể đọc bộ nhớ đệm dữ liệu trên thiết bị:', error);
+        return null;
+      } finally {
+        database?.close();
+      }
+    }
+
+    async function writeDataCacheForCurrentUser() {
+      const accountKey = dataCacheAccountKey();
+      if (!accountKey || !studentDataLoadSucceeded) return;
+      let database;
+      try {
+        database = await openDataCacheDatabase();
+        await new Promise((resolve, reject) => {
+          const transaction = database.transaction(DATA_CACHE_STORE_NAME, 'readwrite');
+          transaction.objectStore(DATA_CACHE_STORE_NAME).put({
+            accountKey,
+            savedAt: Date.now(),
+            data: {
+              students: studentsData,
+              inactive: inactiveStudentsData,
+              teachers: assistantTeachers,
+              levels: customLevelsList,
+              config: { trackerManager: trackerManagerName }
+            }
+          });
+          transaction.oncomplete = resolve;
+          transaction.onerror = () => reject(transaction.error || new Error('Không lưu được dữ liệu trên thiết bị.'));
+          transaction.onabort = () => reject(transaction.error || new Error('Đã hủy lưu dữ liệu trên thiết bị.'));
+        });
+      } catch (error) {
+        console.warn('Không thể lưu bộ nhớ đệm dữ liệu trên thiết bị:', error);
+      } finally {
+        database?.close();
+      }
     }
 
     function refreshDataAfterMutation() {
@@ -3107,6 +3212,7 @@
       } catch (error) {
         console.warn('Không thể xóa dữ liệu học viên đã lưu trên thiết bị:', error);
       }
+      void writeDataCacheForCurrentUser();
     }
 
     function loadDataFromLocalStorage() {
