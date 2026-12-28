@@ -47,6 +47,11 @@ assert(
   staticSchedule.includes('window.location.replace("assignments.html")'),
   'The old standalone schedule page must redirect to student assignments.'
 );
+const executiveTrackerPage = fs.readFileSync(path.join(outputDirectory, 'ExecutiveTracker.html'), 'utf8');
+assert(
+  (executiveTrackerPage.match(/href="\?page=index" onclick="sessionStorage\.setItem\('TV_GLOBAL_PAGE', 'page-admin-master'\)"/g) || []).length === 2,
+  'The executive tracker brand and return link must explicitly navigate to the director home page.'
+);
 const scheduleStudentResolver = backend.match(/function scheduleStudentFromInput_\(input\) \{[\s\S]*?\n\}/);
 assert(scheduleStudentResolver, 'Schedule must resolve students using their IDs.');
 const resolveScheduleStudent = new Function(
