@@ -1974,15 +1974,20 @@
       const monthKey = `${year}-${String(month).padStart(2, '0')}`;
       return payments.filter(payment =>
         String(payment.studentId || '') === String(studentId || '')
-        && String(payment.paidAt || '').slice(0, 7) === monthKey
+        && (
+          (Array.isArray(payment.coveredMonths) && payment.coveredMonths.includes(monthKey))
+          || (!Array.isArray(payment.coveredMonths) && String(payment.paidAt || '').slice(0, 7) === monthKey)
+        )
       );
     }
 
     function populatePaymentAssistantFilter() {
       const filter = document.getElementById('payment-filter-assistant');
       const wrapper = document.getElementById('payment-assistant-filter-wrap');
+      const importButton = document.getElementById('payment-import-legacy-button');
       if (!filter) return;
       if (wrapper) wrapper.classList.toggle('hidden', currentUserRole === 'teacher');
+      if (importButton) importButton.classList.toggle('hidden', !['director', 'manager'].includes(currentUserRole));
       const selected = filter.value;
       const names = currentUserRole === 'teacher'
         ? [currentUserName]
@@ -2001,6 +2006,169 @@
       renderPaymentHistory();
     }
 
+    function getPaymentCoverageMonths(periodStart, monthCount) {
+      const match = String(periodStart || '').match(/^(\d{4})-(\d{2})$/);
+      const count = Number(monthCount);
+      if (!match || ![1, 3].includes(count)) return [];
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      if (month < 1 || month > 12) return [];
+      return Array.from({ length: count }, (_value, index) => {
+        const date = new Date(year, month - 1 + index, 1);
+        return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      });
+    }
+
+    function ensureLegacyPaymentModal() {
+      let modal = document.getElementById('modal-legacy-payment');
+      if (modal) return modal;
+      modal = document.createElement('div');
+      modal.id = 'modal-legacy-payment';
+      modal.className = 'hidden fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/70 p-3 backdrop-blur-sm';
+      modal.innerHTML = `
+        <section role="dialog" aria-modal="true" aria-labelledby="legacy-payment-title" class="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div class="flex items-start justify-between gap-3 bg-emerald-800 p-4 text-white sm:p-5">
+            <div>
+              <h3 id="legacy-payment-title" class="text-base font-extrabold">Nhập lịch sử thanh toán cũ</h3>
+              <p class="mt-1 text-xs text-emerald-100">Chỉ bổ sung lịch sử, không thay đổi điểm danh hay số buổi học.</p>
+            </div>
+            <button type="button" onclick="closeModal('modal-legacy-payment')" aria-label="Đóng" class="rounded-lg px-2 text-2xl leading-none text-white/80 hover:bg-white/10 hover:text-white">&times;</button>
+          </div>
+          <form id="legacy-payment-form" class="space-y-4 p-4 sm:p-5">
+            <label class="block text-xs font-bold text-slate-700">Học viên đang theo học
+              <select id="legacy-payment-student" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100"></select>
+            </label>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="block text-xs font-bold text-slate-700">Ngày thanh toán
+                <input id="legacy-payment-date" type="date" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
+              </label>
+              <label class="block text-xs font-bold text-slate-700">Hình thức
+                <select id="legacy-payment-method" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
+                  <option value="">Chưa rõ</option>
+                  <option value="Tiền mặt">Tiền mặt</option>
+                  <option value="Chuyển khoản">Chuyển khoản</option>
+                  <option value="Khác">Khác</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="block text-xs font-bold text-slate-700">Tháng bắt đầu được đóng
+                <input id="legacy-payment-period-start" type="month" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
+              </label>
+              <label class="block text-xs font-bold text-slate-700">Số tháng
+                <select id="legacy-payment-month-count" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
+                  <option value="1">1 tháng</option>
+                  <option value="3">Combo · 3 tháng</option>
+                </select>
+              </label>
+            </div>
+            <p id="legacy-payment-coverage-preview" class="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800" role="status"></p>
+            <label class="block text-xs font-bold text-slate-700">Ghi chú <span class="font-normal text-slate-400">(không bắt buộc)</span>
+              <textarea id="legacy-payment-note" maxlength="1000" rows="2" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100" placeholder="Thông tin bổ sung nếu cần..."></textarea>
+            </label>
+            <p class="text-[11px] leading-relaxed text-slate-500">Các tháng không được chọn sẽ để trống. Bản ghi nhập cũ không có ảnh biên nhận.</p>
+            <p id="legacy-payment-error" class="hidden rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert"></p>
+            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">
+              <button type="button" onclick="closeModal('modal-legacy-payment')" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
+              <button id="legacy-payment-submit" type="button" onclick="saveLegacyPayment()" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800">Lưu lịch sử</button>
+            </div>
+          </form>
+        </section>`;
+      document.body.appendChild(modal);
+      const updateCoveragePreview = () => {
+        const preview = document.getElementById('legacy-payment-coverage-preview');
+        const periodStart = document.getElementById('legacy-payment-period-start')?.value;
+        const monthCount = document.getElementById('legacy-payment-month-count')?.value;
+        const months = getPaymentCoverageMonths(periodStart, monthCount)
+          .map(value => {
+            const [year, month] = value.split('-');
+            return `${month}/${year}`;
+          });
+        if (preview) {
+          preview.textContent = months.length
+            ? `Sẽ ghi nhận: ${months.join(' · ')}`
+            : 'Chọn tháng bắt đầu để xem các tháng sẽ được ghi nhận.';
+        }
+      };
+      document.getElementById('legacy-payment-period-start').addEventListener('change', updateCoveragePreview);
+      document.getElementById('legacy-payment-month-count').addEventListener('change', updateCoveragePreview);
+      return modal;
+    }
+
+    function showLegacyPaymentImport() {
+      if (!['director', 'manager'].includes(currentUserRole)) {
+        showToast('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.', 'error');
+        return;
+      }
+      if (!paymentStudentsData.length) {
+        showToast('Chưa có danh sách học viên đang theo học để nhập lịch sử.', 'error');
+        return;
+      }
+      const modal = ensureLegacyPaymentModal();
+      const studentSelect = document.getElementById('legacy-payment-student');
+      const paidAt = document.getElementById('legacy-payment-date');
+      const periodStart = document.getElementById('legacy-payment-period-start');
+      const monthCount = document.getElementById('legacy-payment-month-count');
+      const method = document.getElementById('legacy-payment-method');
+      const note = document.getElementById('legacy-payment-note');
+      const error = document.getElementById('legacy-payment-error');
+      const today = getLocalDateInputValue();
+      studentSelect.innerHTML = [...paymentStudentsData]
+        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi'))
+        .map(student => `<option value="${escapeHtml(student.id)}">${escapeHtml(student.name || 'Chưa có tên')} · ${escapeHtml(student.id)}</option>`)
+        .join('');
+      paidAt.value = today;
+      periodStart.value = today.slice(0, 7);
+      monthCount.value = '1';
+      method.value = '';
+      note.value = '';
+      error.textContent = '';
+      error.classList.add('hidden');
+      document.getElementById('legacy-payment-submit').disabled = false;
+      document.getElementById('legacy-payment-submit').textContent = 'Lưu lịch sử';
+      periodStart.dispatchEvent(new Event('change'));
+      modal.classList.remove('hidden');
+    }
+
+    async function saveLegacyPayment() {
+      const studentId = String(document.getElementById('legacy-payment-student')?.value || '');
+      const paidAt = String(document.getElementById('legacy-payment-date')?.value || '');
+      const periodStart = String(document.getElementById('legacy-payment-period-start')?.value || '');
+      const monthCount = Number(document.getElementById('legacy-payment-month-count')?.value);
+      const button = document.getElementById('legacy-payment-submit');
+      const error = document.getElementById('legacy-payment-error');
+      if (!studentId || !paidAt || !getPaymentCoverageMonths(periodStart, monthCount).length) {
+        error.textContent = 'Vui lòng chọn học viên, ngày thanh toán và tháng được đóng hợp lệ.';
+        error.classList.remove('hidden');
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Đang lưu...';
+      error.textContent = '';
+      error.classList.add('hidden');
+      try {
+        const result = await apiCall('addLegacyPayment', {
+          studentId,
+          payment: {
+            paidAt,
+            periodStart,
+            monthCount,
+            paymentMethod: String(document.getElementById('legacy-payment-method')?.value || ''),
+            note: String(document.getElementById('legacy-payment-note')?.value || '').trim()
+          }
+        });
+        if (result?.status !== 'success') throw new Error(result?.message || 'Không lưu được lịch sử thanh toán.');
+        closeModal('modal-legacy-payment');
+        await loadPaymentHistory();
+        showToast(result.message || 'Đã lưu lịch sử thanh toán cũ.', 'success');
+      } catch (saveError) {
+        error.textContent = `Không lưu được lịch sử: ${saveError.message}`;
+        error.classList.remove('hidden');
+        button.disabled = false;
+        button.textContent = 'Lưu lịch sử';
+      }
+    }
+
     function renderPaymentHistory() {
       const body = document.getElementById('payment-history-body');
       const status = document.getElementById('payment-history-status');
@@ -2012,7 +2180,13 @@
         return;
       }
       const years = [...new Set(result.payments
-        .map(payment => String(payment.paidAt || '').match(/^(\d{4})-\d{2}-\d{2}$/)?.[1])
+        .flatMap(payment => {
+          const coveredYears = (Array.isArray(payment.coveredMonths) ? payment.coveredMonths : [])
+            .map(month => month.match(/^(\d{4})-\d{2}$/)?.[1])
+            .filter(Boolean);
+          const paidYear = String(payment.paidAt || '').match(/^(\d{4})-\d{2}-\d{2}$/)?.[1];
+          return coveredYears.concat(paidYear || []);
+        })
         .filter(Boolean))]
         .sort((a, b) => Number(b) - Number(a));
       if (!years.length) {
@@ -2025,7 +2199,9 @@
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
-          return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem biên nhận ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xem biên nhận ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
+          const comboLabel = payment.coveredMonths?.length === 3 ? '<small>Combo</small>' : '';
+          const legacyLabel = payment.isLegacy ? '<small>Lịch sử</small>' : '';
+          return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem chi tiết thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xem chi tiết ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} flex-col items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"><span>${escapeHtml(paymentDisplayDate(payment.paidAt))}</span>${comboLabel || legacyLabel}</button>`;
         }).join(' ');
         const studentDetails = student => {
           const levelAndType = [student.level, getStudentClassTypeValue(student)].filter(Boolean).join(' / ') || '—';
@@ -2039,7 +2215,7 @@
           const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
             const monthPayments = getPaymentsForStudentMonth(result.payments, student.id, year, monthIndex + 1);
             const paymentButtons = paymentDateButtons(student, monthPayments);
-            return `<td class="border-r border-slate-100 p-2 text-center"><div class="flex min-h-10 flex-wrap items-center justify-center gap-1">${paymentButtons || '<span aria-label="Chưa thanh toán" class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-50 font-bold text-slate-300">—</span>'}</div></td>`;
+            return `<td class="border-r border-slate-100 p-2 text-center"><div class="flex min-h-10 flex-wrap items-center justify-center gap-1">${paymentButtons}</div></td>`;
           }).join('');
           return `<tr class="transition-colors hover:bg-emerald-50/40">
             <td class="sticky left-0 z-10 border-r border-slate-200 bg-white p-2.5">
@@ -2060,7 +2236,7 @@
             const paymentButtons = paymentDateButtons(student, monthPayments, true);
             return `<div class="payment-history-mobile-month ${monthPayments.length ? 'is-paid' : ''}">
               <span class="payment-history-mobile-month-label">Tháng ${monthIndex + 1}</span>
-              <div class="payment-history-mobile-month-dates">${paymentButtons || '<span class="text-slate-300" aria-label="Chưa thanh toán">—</span>'}</div>
+              <div class="payment-history-mobile-month-dates">${paymentButtons}</div>
             </div>`;
           }).join('');
           return `<article class="payment-history-mobile-student">
@@ -2177,6 +2353,11 @@
         ['Trợ giảng phân công', payment.assistantName || 'Chưa phân công'],
         ['Cấp độ / lớp', [payment.academicLevel, payment.classType].filter(Boolean).join(' / ') || '—'],
         ['Hình thức', payment.paymentMethod],
+        ['Tháng được ghi nhận', (payment.coveredMonths || []).map(month => {
+          const [year, monthNumber] = month.split('-');
+          return `${monthNumber}/${year}`;
+        }).join(', ') || '—'],
+        ['Loại dữ liệu', payment.isLegacy ? 'Lịch sử nhập bổ sung' : 'Thanh toán mới'],
         ['Người ghi nhận', payment.recordedBy || '—'],
         ['Ghi chú', payment.note || '—']
       ];
@@ -2186,8 +2367,14 @@
       image.classList.add('hidden');
       image.removeAttribute('src');
       driveLink.classList.add('hidden');
-      status.textContent = 'Đang tải ảnh biên nhận...';
       modal.classList.remove('hidden');
+      if (!payment.receiptUrl) {
+        status.textContent = payment.isLegacy
+          ? 'Đây là dữ liệu lịch sử nhập bổ sung; không có ảnh biên nhận.'
+          : 'Giao dịch này chưa có ảnh biên nhận.';
+        return;
+      }
+      status.textContent = 'Đang tải ảnh biên nhận...';
       try {
         const result = await apiCall('getPaymentReceipt', {
           studentId: payment.studentId,
@@ -2225,6 +2412,8 @@
         await loadOptionalLibrary('xlsx');
         const rows = filtered.payments.map(payment => ({
           'Ngày thanh toán': paymentDisplayDate(payment.paidAt),
+          'Tháng được ghi nhận': (payment.coveredMonths || []).join(', '),
+          'Loại dữ liệu': payment.isLegacy ? 'Lịch sử nhập bổ sung' : 'Thanh toán mới',
           'Mã học viên': payment.studentId || '',
           'Tên học viên': payment.studentName || '',
           'Trợ giảng phân công': payment.assistantName || '',
@@ -2237,7 +2426,7 @@
         }));
         const worksheet = XLSX.utils.json_to_sheet(rows, {
           header: [
-            'Ngày thanh toán', 'Mã học viên', 'Tên học viên', 'Trợ giảng phân công',
+            'Ngày thanh toán', 'Tháng được ghi nhận', 'Loại dữ liệu', 'Mã học viên', 'Tên học viên', 'Trợ giảng phân công',
             'Cấp độ', 'Loại lớp', 'Hình thức thanh toán', 'Ảnh biên nhận (Google Drive)',
             'Người ghi nhận', 'Ghi chú'
           ]

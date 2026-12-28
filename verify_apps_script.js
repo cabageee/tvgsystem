@@ -109,9 +109,13 @@ assert(
   !/payment_id|amount|package|session_count/i.test(paymentHeadersMatch[1])
     && paymentHeadersMatch[1].includes("'paid_at'")
     && paymentHeadersMatch[1].includes("'receipt_url'")
+    && paymentHeadersMatch[1].includes("'covered_months'")
+    && paymentHeadersMatch[1].includes("'legacy_record'")
     && backend.includes("PAYMENTS: 'Payments'")
+    && backend.includes("case 'addLegacyPayment':")
+    && backend.includes("'addLegacyPayment'")
     && /function initPaymentSheet\(\) \{[\s\S]*?ensurePaymentSheet_\(\);[\s\S]*?\n\}/.test(backend),
-  'The Payments sheet must retain only the agreed transaction fields without amounts, package counts, or a transaction ID.'
+  'The Payments sheet must support recorded and covered months plus legacy imports without amounts, package counts, or a transaction ID.'
 );
 const paymentIndexPage = fs.readFileSync(path.join(outputDirectory, 'Index.html'), 'utf8');
 assert(
@@ -210,10 +214,19 @@ assert.deepStrictEqual(
     { studentId: 'HV001', paidAt: '2026-03-01' },
     { studentId: 'HV001', paidAt: '2026-03-31' },
     { studentId: 'HV001', paidAt: '2026-04-01' },
-    { studentId: 'HV002', paidAt: '2026-03-15' }
+    { studentId: 'HV002', paidAt: '2026-03-15' },
+    { studentId: 'HV001', paidAt: '2025-12-31', coveredMonths: ['2026-01', '2026-02', '2026-03'] }
   ], 'HV001', '2026', 3), payment => payment.paidAt),
-  ['2026-03-01', '2026-03-31'],
-  'Student payment cells must group all receipts by student, calendar year, and payment month.'
+  ['2026-03-01', '2026-03-31', '2025-12-31'],
+  'Student payment cells must group receipts by their covered months, including Combo periods crossing a year boundary.'
+);
+assert(
+  sharedScript.includes('function showLegacyPaymentImport()')
+    && sharedScript.includes("apiCall('addLegacyPayment'")
+    && sharedScript.includes('Combo · 3 tháng')
+    && sharedScript.includes('Chọn tháng bắt đầu để xem các tháng sẽ được ghi nhận.')
+    && sharedScript.includes('if (!payment.receiptUrl)'),
+  'Managers and directors must be able to import old payment history with clear coverage preview and optional receipts.'
 );
 assert(
   sharedScript.includes('Array.from({ length: 12 }')
@@ -221,6 +234,8 @@ assert(
     && sharedScript.includes('data-payment-detail="${paymentIndex}"')
     && sharedScript.includes('payment-history-mobile-months')
     && sharedScript.includes('payment-history-desktop hidden md:block')
+    && sharedScript.includes('${paymentButtons}</div></td>')
+    && sharedScript.includes('<div class="payment-history-mobile-month-dates">${paymentButtons}</div>')
     && sharedStyles.includes('.payment-history-scroll::-webkit-scrollbar')
     && sharedStyles.includes('overflow-x: scroll;')
     && sharedStyles.includes('.payment-history-mobile-months')

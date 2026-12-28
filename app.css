@@ -4686,6 +4686,15 @@
       border-radius: 8px;
       font-size: 12px;
     }
+    .payment-history-date-button small {
+      margin-top: 1px;
+      font-family: 'Inter', sans-serif;
+      font-size: 8px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: .02em;
+      text-transform: uppercase;
+    }
     @media (min-width: 768px) {
       .payment-history-mobile { display: none; }
     }

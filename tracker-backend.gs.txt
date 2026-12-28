@@ -10,7 +10,8 @@ const ALLOWED_AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const PAYMENT_RECEIPT_FOLDER_NAME_ = 'Thien Vy Global - Payment Receipts';
 const PAYMENT_HEADERS_ = [
   'paid_at', 'student_id', 'student_name', 'assistant_name', 'academic_level',
-  'class_type', 'payment_method', 'receipt_url', 'recorded_by', 'note'
+  'class_type', 'payment_method', 'receipt_url', 'recorded_by', 'note',
+  'covered_months', 'legacy_record'
 ];
 
 const TAB = {
@@ -82,16 +83,22 @@ function ensurePaymentSheet_() {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, PAYMENT_HEADERS_.length).setValues([PAYMENT_HEADERS_]);
   }
-  const actualHeaders = sheet.getRange(1, 1, 1, PAYMENT_HEADERS_.length)
+  const lastColumn = Math.max(sheet.getLastColumn(), PAYMENT_HEADERS_.length);
+  const actualHeaders = sheet.getRange(1, 1, 1, lastColumn)
     .getValues()[0]
     .map(value => String(value || '').trim());
-  const mismatchIndex = PAYMENT_HEADERS_.findIndex((header, index) => actualHeaders[index] !== header);
-  if (mismatchIndex !== -1) {
+  PAYMENT_HEADERS_.forEach((header, index) => {
+    if (actualHeaders[index] === header) return;
+    if (!actualHeaders[index]) {
+      sheet.getRange(1, index + 1).setValue(header);
+      actualHeaders[index] = header;
+      return;
+    }
     throw new Error(
-      `Cấu trúc sheet "${TAB.PAYMENTS}" không đúng tại cột ${mismatchIndex + 1}: `
-      + `cần "${PAYMENT_HEADERS_[mismatchIndex]}", đang có "${actualHeaders[mismatchIndex] || '(trống)'}".`
+      `Cấu trúc sheet "${TAB.PAYMENTS}" không đúng tại cột ${index + 1}: `
+      + `cần "${header}", đang có "${actualHeaders[index]}".`
     );
-  }
+  });
 
   sheet.getRange(1, 1, 1, PAYMENT_HEADERS_.length)
     .setFontWeight('bold')
@@ -804,7 +811,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'trackerRequestCompletion', 'trackerCompletePersonalTask', 'trackerReviewTask', 'trackerDeleteTask',
   'trackerClearArchivedMonth',
   'trackerSaveNote', 'trackerReportProgress', 'trackerSubmitSchedule',
-  'trackerReviewSchedule', 'updateFeeStatus', 'processPayment', 'addLevel',
+  'trackerReviewSchedule', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel',
   'deleteLevel', 'changePassword', 'addStudent', 'updateAttendance',
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
@@ -813,7 +820,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'getSchedule', 'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
 const MASTER_DATA_MUTATION_ACTIONS_ = new Set([
-  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLevel', 'deleteLevel',
+  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel', 'deleteLevel',
   'addStudent', 'updateAttendance', 'updateAssistants', 'update_assistants',
   'updateScheduleAttendance',
   'updateLevel', 'update_level', 'updateStudentInfo', 'moveToInactive',
@@ -1309,6 +1316,10 @@ function authorizeLegacyApiAction_(actor, action, payload) {
     if (trackerActorHasDirectorPermissions_(actor) || trackerTeacherCanAccessStudent_(actor, payload.studentId)) return;
     throw new Error('Bạn chỉ có thể gia hạn học viên được phân công cho mình.');
   }
+  if (action === 'addLegacyPayment') {
+    if (trackerActorHasDirectorPermissions_(actor)) return;
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.');
+  }
 
   if (action === 'updateStudentInfo' && actor.role === 'teacher') {
     const student = payload.student || {};
@@ -1437,6 +1448,9 @@ function dispatchApiAction_(payload, actor) {
         payload.studentId,
         payload.receiptUrl
       );
+
+    case 'addLegacyPayment':
+      return addLegacyPayment_(payload.studentId, payload.payment, actor || trackerActor_(payload.token));
 
     case 'getNextStudentId':
       return {
@@ -4983,6 +4997,31 @@ function paymentDateIso_(value) {
     : '';
 }
 
+function paymentCoveredMonths_(value, paidAt) {
+  const storedMonths = String(value || '')
+    .split(',')
+    .map(month => month.trim())
+    .filter(month => /^\d{4}-(0[1-9]|1[0-2])$/.test(month));
+  if (storedMonths.length) return Array.from(new Set(storedMonths));
+  const paidMonth = paymentDateIso_(paidAt).slice(0, 7);
+  return paidMonth ? [paidMonth] : [];
+}
+
+function paymentMonthRange_(firstMonth, monthCount) {
+  const match = String(firstMonth || '').trim().match(/^(\d{4})-(\d{2})$/);
+  const count = Number(monthCount);
+  if (!match || ![1, 3].includes(count)) {
+    throw new Error('Tháng bắt đầu hoặc số tháng được đóng không hợp lệ.');
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) throw new Error('Tháng bắt đầu không hợp lệ.');
+  return Array.from({ length: count }, (_value, index) => {
+    const date = new Date(year, month - 1 + index, 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
 function validatePaymentDetails_(studentId, studentSheet, studentRow, details, actor) {
   if (!details || typeof details !== 'object') {
     throw new Error('Thiếu thông tin thanh toán.');
@@ -5046,6 +5085,68 @@ function validatePaymentDetails_(studentId, studentSheet, studentRow, details, a
   };
 }
 
+function addLegacyPayment_(studentId, details, actor) {
+  if (!trackerActorHasDirectorPermissions_(actor)) {
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.');
+  }
+  const ownerId = String(studentId || '').trim();
+  if (!ownerId || !details || typeof details !== 'object') {
+    throw new Error('Thiếu thông tin học viên hoặc lịch sử thanh toán.');
+  }
+  const studentSheet = requireSheet_(TAB.STUDENTS);
+  const studentRow = findRowById(studentSheet, ownerId);
+  if (!studentRow) throw new Error('Chỉ có thể nhập lịch sử cho học viên đang theo học.');
+
+  const paidAt = String(details.paidAt || '').trim();
+  const dateMatch = paidAt.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!dateMatch) throw new Error('Ngày thanh toán không hợp lệ.');
+  const dateParts = dateMatch.slice(1).map(Number);
+  const paidDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
+  if (paidDate.getFullYear() !== dateParts[0]
+    || paidDate.getMonth() !== dateParts[1] - 1
+    || paidDate.getDate() !== dateParts[2]) {
+    throw new Error('Ngày thanh toán không hợp lệ.');
+  }
+
+  const paymentMethod = String(details.paymentMethod || '').trim();
+  if (paymentMethod && !['Tiền mặt', 'Chuyển khoản', 'Khác'].includes(paymentMethod)) {
+    throw new Error('Hình thức thanh toán không hợp lệ.');
+  }
+  const coveredMonths = paymentMonthRange_(details.periodStart, details.monthCount);
+  const note = String(details.note || '').trim();
+  if (note.length > 1000) throw new Error('Ghi chú không được vượt quá 1000 ký tự.');
+  const studentValues = studentSheet
+    .getRange(studentRow, 1, 1, studentSheet.getLastColumn())
+    .getValues()[0];
+  const classTypeColumn = findStudentClassTypeColumn_(studentSheet, 14);
+  const classFields = getStudentClassFields_(
+    studentValues[4],
+    classTypeColumn ? studentValues[classTypeColumn - 1] : ''
+  );
+  const paymentSheet = requireSheet_(TAB.PAYMENTS);
+  const row = paymentSheet.getLastRow() + 1;
+  paymentSheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).setValues([[
+    paidDate,
+    ownerId,
+    String(studentValues[1] || ''),
+    splitAssistants(studentValues[12] || '').join(', '),
+    classFields.level,
+    classFields.classType,
+    paymentMethod,
+    '',
+    String(actor.name || ''),
+    note,
+    coveredMonths.join(','),
+    true
+  ]]);
+  paymentSheet.getRange(row, 1).setNumberFormat('dd/MM');
+  return {
+    status: 'success',
+    message: `Đã nhập lịch sử thanh toán cho ${coveredMonths.length} tháng.`,
+    coveredMonths
+  };
+}
+
 function getPaymentStudents_(actor, includeInactive = false) {
   const studentsById = new Map();
   const sources = [{ name: TAB.STUDENTS, classTypeColumn: 14, active: true }];
@@ -5104,7 +5205,9 @@ function getPayments_(actor) {
       paymentMethod: String(row[6] || ''),
       receiptUrl: String(row[7] || ''),
       recordedBy: String(row[8] || ''),
-      note: String(row[9] || '')
+      note: String(row[9] || ''),
+      coveredMonths: paymentCoveredMonths_(row[10], row[0]),
+      isLegacy: String(row[11] || '').toLowerCase() === 'true'
     });
   });
   return { status: 'success', students, payments };
@@ -5253,7 +5356,9 @@ function processPayment(studentId, packageSessions, expectedCompletedCount, paym
         paymentRecord.paymentMethod,
         paymentRecord.receiptUrl,
         paymentRecord.recordedBy,
-        paymentRecord.note
+        paymentRecord.note,
+        paymentCoveredMonths_('', paymentRecord.paidDate).join(','),
+        false
       ]]);
       paymentSheet.getRange(previousPaymentRow, 1).setNumberFormat('dd/MM');
     }

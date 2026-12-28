@@ -827,6 +827,38 @@ assert.strictEqual(
   2,
   'Directors must receive payment history for all active students only.'
 );
+assert.throws(
+  () => context.addLegacyPayment_('HV901', {
+    paidAt: '2026-11-30',
+    periodStart: '2026-12',
+    monthCount: 3
+  }, { role: 'teacher', name: 'An' }),
+  /Chỉ Giám đốc hoặc Quản lý/,
+  'Teachers must not import legacy payment records.'
+);
+const legacyPaymentResult = context.addLegacyPayment_('HV901', {
+  paidAt: '2026-11-30',
+  periodStart: '2026-12',
+  monthCount: 3,
+  paymentMethod: '',
+  note: 'Nhập lại lịch sử cũ'
+}, { role: 'manager', name: 'Manager' });
+assert.deepStrictEqual(
+  Array.from(legacyPaymentResult.coveredMonths),
+  ['2026-12', '2027-01', '2027-02'],
+  'Legacy combo payments must cover three consecutive calendar months across years.'
+);
+assert.deepStrictEqual(
+  paymentAccessSheet.rows[paymentAccessSheet.rows.length - 1].slice(10),
+  ['2026-12,2027-01,2027-02', true],
+  'Legacy payment records must persist coverage and legacy status separately from paid date.'
+);
+const managerPaymentHistory = context.getPayments_({ role: 'manager', name: 'Manager' }).payments;
+assert.deepStrictEqual(
+  Array.from(managerPaymentHistory[managerPaymentHistory.length - 1].coveredMonths),
+  ['2026-12', '2027-01', '2027-02'],
+  'The payment API must return the months covered by imported legacy records.'
+);
 assert.strictEqual(
   context.dispatchApiAction_({ action: 'processPayment' }, { role: 'director', name: 'Director' }).status,
   'error',
