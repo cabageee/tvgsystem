@@ -10,6 +10,56 @@
   <link rel="icon" type="image/png" href="Logo Thien Vy.png">
   <link rel="stylesheet" href="tailwind.css">
   <link rel="stylesheet" href="app.css">
+  <style>
+    .payment-filter-date-control {
+      position: relative;
+      display: flex;
+      width: 100%;
+      margin-top: .375rem;
+    }
+    #app-container .payment-filter-date-control > input[type="text"] {
+      width: 100%;
+      padding-right: 2.75rem;
+    }
+    #app-container .payment-filter-calendar-button {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      display: inline-flex;
+      width: 2.5rem;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-top-right-radius: .75rem;
+      border-bottom-right-radius: .75rem;
+      background: transparent;
+      color: #64748b;
+      cursor: pointer;
+    }
+    #app-container .payment-filter-calendar-button:hover {
+      background: #f1f5f9;
+      color: #1e293b;
+    }
+    #app-container .payment-filter-calendar-button:focus-visible {
+      outline: 2px solid #8b1515;
+      outline-offset: -2px;
+    }
+    #app-container input.payment-filter-native-date-picker {
+      position: absolute !important;
+      top: 1px !important;
+      left: 1px !important;
+      width: 1px !important;
+      min-width: 1px !important;
+      max-width: 1px !important;
+      height: 1px !important;
+      min-height: 1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+  </style>
 </head>
 <body data-app-page="page-payment-history" class="bg-slate-100 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-red-100 selection:text-red-900">
 
@@ -560,18 +610,18 @@
             </select>
           </label>
           <label class="block text-xs font-bold text-slate-700">Từ ngày
-            <span class="relative mt-1.5 flex w-full">
+            <span class="payment-filter-date-control">
               <input id="payment-filter-from" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Từ ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('from')" onchange="renderPaymentHistory()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 pr-11 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-              <button type="button" aria-label="Chọn ngày bắt đầu" title="Chọn ngày bắt đầu" onclick="openPaymentFilterDatePicker('from')" class="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B1515]">
+              <button type="button" aria-label="Chọn ngày bắt đầu" title="Chọn ngày bắt đầu" onclick="openPaymentFilterDatePicker('from')" class="payment-filter-calendar-button">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9h17"></path></svg>
               </button>
               <input id="payment-filter-from-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('from')" class="payment-filter-native-date-picker">
             </span>
           </label>
           <label class="block text-xs font-bold text-slate-700">Đến ngày
-            <span class="relative mt-1.5 flex w-full">
+            <span class="payment-filter-date-control">
               <input id="payment-filter-to" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Đến ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('to')" onchange="renderPaymentHistory()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 pr-11 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-              <button type="button" aria-label="Chọn ngày kết thúc" title="Chọn ngày kết thúc" onclick="openPaymentFilterDatePicker('to')" class="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B1515]">
+              <button type="button" aria-label="Chọn ngày kết thúc" title="Chọn ngày kết thúc" onclick="openPaymentFilterDatePicker('to')" class="payment-filter-calendar-button">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9h17"></path></svg>
               </button>
               <input id="payment-filter-to-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('to')" class="payment-filter-native-date-picker">
