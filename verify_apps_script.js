@@ -18,6 +18,17 @@ const sharedScript = fs.readFileSync(path.join(outputDirectory, 'SharedScript.ht
 const sharedScriptMatch = sharedScript.match(/^<script>\s*([\s\S]*?)\s*<\/script>$/);
 assert(sharedScriptMatch, 'Shared Apps Script JavaScript wrapper is invalid.');
 new Function(sharedScriptMatch[1]);
+assert(
+  sharedScript.includes("currentRoutePage === 'page-admin-master' && role === 'teacher'")
+    && sharedScript.includes("currentRoutePage || (fromSession ? sessionStorage.getItem('TV_GLOBAL_PAGE') : '')"),
+  'The Apps Script bundle must honor the requested route and return teachers to their home page.'
+);
+const teacherAttendancePage = fs.readFileSync(path.join(outputDirectory, 'TeacherAttendance.html'), 'utf8');
+assert(
+  teacherAttendancePage.includes('href="?page=assignments" onclick="sessionStorage.setItem(\'TV_GLOBAL_PAGE\', \'page-director-list\')"')
+    && teacherAttendancePage.includes('href="?page=index" onclick="sessionStorage.setItem(\'TV_GLOBAL_PAGE\', \'page-admin-master\')"'),
+  'Apps Script teacher schedule and home links must preserve their target routes.'
+);
 const sharedStyles = fs.readFileSync(path.join(outputDirectory, 'SharedStyles.html'), 'utf8');
 assert(
   sharedStyles.includes('#app-container .weekly-day-header > div')
@@ -74,7 +85,6 @@ assert(
   'The weekly schedule page must render a responsive, readable grid with accessible student details.'
 );
 const assignmentsPage = fs.readFileSync(path.join(outputDirectory, 'Assignments.html'), 'utf8');
-const teacherAttendancePage = fs.readFileSync(path.join(outputDirectory, 'TeacherAttendance.html'), 'utf8');
 assert(
   teacherAttendancePage.includes('id="teacher-manager-assignment-link"')
     && teacherAttendancePage.includes('href="?page=assignments"')

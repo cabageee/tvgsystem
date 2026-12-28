@@ -288,6 +288,97 @@ assert(protectionCalls.some(([action]) => action === 'removeEditors'), 'Attendan
 assert(protectionCalls.some(([action, value]) => action === 'domainEdit' && value === false), 'Attendance protection must disable inherited domain-wide editing.');
 
 const appJs = fs.readFileSync('app.js', 'utf8');
+const loginAsSource = appJs.match(/function loginAs\(role, name, fromSession = false\) \{[\s\S]*?\n    \}/);
+assert(loginAsSource, 'Session restoration must keep the requested home route.');
+function resolveLoginRoute(currentRoutePage, savedPage, role = 'director') {
+  const elements = new Map();
+  [
+    'screen-login', 'app-container', 'user-info-text',
+    'pwd-change-username-display', 'user-role-badge',
+    'renumber-student-ids-button', 'admin-nav-buttons',
+    'admin-tracker-link', 'teacher-class-name'
+  ].forEach(id => elements.set(id, {
+    innerText: '',
+    className: '',
+    href: '',
+    classList: { add() {}, remove() {}, toggle() {} }
+  }));
+  const document = {
+    body: { dataset: { appPage: currentRoutePage } },
+    getElementById: id => elements.get(id) || null
+  };
+  const storedValues = { TV_GLOBAL_PAGE: savedPage };
+  const sessionStorage = {
+    getItem: key => storedValues[key] || null,
+    setItem: (key, value) => { storedValues[key] = String(value); }
+  };
+  let resolvedPage = '';
+  const loginAs = new Function(
+    'document', 'sessionStorage', 'updateTrackerNavigation',
+    'showUpcomingBirthdays', 'initializeNotificationCenter',
+    'refreshActiveStudentView', 'loadTeacherTrackerTasks', 'showPage',
+    'currentUserRole', 'currentUserName', 'teacherLoginSummaryPending',
+    'teacherLoginSummaryTrackerReady', 'teacherTrackerLoadSucceeded',
+    `${loginAsSource[0]}\nreturn loginAs;`
+  )(
+    document,
+    sessionStorage,
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    () => {},
+    page => { resolvedPage = page; },
+    '',
+    '',
+    false,
+    false,
+    false
+  );
+  loginAs(role, role === 'teacher' ? 'Teacher' : 'Director', true);
+  return resolvedPage;
+}
+assert.strictEqual(
+  resolveLoginRoute('page-admin-master', 'page-director-list'),
+  'page-admin-master',
+  'Opening home must not return to the last saved subpage.'
+);
+assert.strictEqual(
+  resolveLoginRoute('page-director-weekly-schedule', 'page-teacher-attendance'),
+  'page-director-weekly-schedule',
+  'A direct schedule route must override a stale saved route.'
+);
+assert.strictEqual(
+  resolveLoginRoute('page-director-list', 'page-teacher-attendance', 'teacher'),
+  'page-director-list',
+  'The teacher schedule directory must override a stale saved attendance route.'
+);
+assert.strictEqual(
+  resolveLoginRoute('page-admin-master', 'page-director-weekly-schedule', 'teacher'),
+  'page-teacher-attendance',
+  'Teacher home must return to the teacher attendance page, not the saved schedule.'
+);
+const teacherAttendanceHtml = fs.readFileSync('teacher-attendance.html', 'utf8');
+const teacherScheduleLink = teacherAttendanceHtml.match(/<a href="assignments\.html" onclick="([^"]*)" class="teacher-attendance-action bg-amber-400/);
+assert(teacherScheduleLink, 'The teacher schedule button must set its destination before navigating.');
+let selectedScheduleRoute = '';
+new Function('sessionStorage', teacherScheduleLink[1])({
+  setItem: (key, value) => {
+    assert.strictEqual(key, 'TV_GLOBAL_PAGE');
+    selectedScheduleRoute = value;
+  }
+});
+assert.strictEqual(selectedScheduleRoute, 'page-director-list');
+const teacherHomeLink = teacherAttendanceHtml.match(/<a href="index\.html" onclick="([^"]*)" aria-label="Về trang chính/);
+assert(teacherHomeLink, 'The teacher home logo must explicitly select the home route.');
+let selectedHomeRoute = '';
+new Function('sessionStorage', teacherHomeLink[1])({
+  setItem: (key, value) => {
+    assert.strictEqual(key, 'TV_GLOBAL_PAGE');
+    selectedHomeRoute = value;
+  }
+});
+assert.strictEqual(selectedHomeRoute, 'page-admin-master');
 const dateFormatterSource = appJs.match(/function formatDateInputValue\(value, includeYear = true\) \{[\s\S]*?\n    \}/);
 assert(dateFormatterSource, 'Date input formatter must be present in app.js.');
 const formatDateInputValue = new Function(`${dateFormatterSource[0]}\nreturn formatDateInputValue;`)();

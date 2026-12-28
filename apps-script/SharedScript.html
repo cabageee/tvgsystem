@@ -6511,11 +6511,9 @@
       const badge = document.getElementById('user-role-badge');
       document.getElementById('renumber-student-ids-button')?.classList.toggle('hidden', role !== 'director');
       const currentRoutePage = document.body.dataset.appPage;
-      const restoredPage = currentRoutePage === 'page-payment-history'
-        ? currentRoutePage
-        : fromSession
-          ? sessionStorage.getItem('TV_GLOBAL_PAGE') || currentRoutePage
-          : '';
+      const restoredPage = currentRoutePage === 'page-admin-master' && role === 'teacher'
+        ? 'page-teacher-attendance'
+        : currentRoutePage || (fromSession ? sessionStorage.getItem('TV_GLOBAL_PAGE') : '');
       if (['director', 'manager'].includes(role)) {
         const isManager = role === 'manager';
         badge.innerText = isManager ? 'Manager' : 'Admin';
