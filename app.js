@@ -419,7 +419,6 @@
     let editingInactiveStudentIndex = -1;
     let currentReportStudent = null;
     let activeSessionEditor = null;
-    let uiEmojisUpgraded = false;
     let birthdayNotificationShown = false;
     let studentDataLoadComplete = false;
     let studentDataLoadSucceeded = false;
@@ -449,7 +448,12 @@
     const NOTIFICATION_HISTORY_DAY_KEY = 'TV_GLOBAL_NOTIFICATION_HISTORY_DAY';
     const NOTIFICATION_HISTORY_LIMIT = 30;
     const attendanceSavingStudentIds = new Set();
+    const levelSavingStudentIds = new Set();
+    const assistantSavingStudentIds = new Set();
     const classTypeSavingStudentIds = new Set();
+    let activeStudentViewRefreshScheduled = false;
+    let pendingStudentMutationCount = 0;
+    let pendingStudentMutationWaiters = [];
     const inFlightApiCalls = new Map();
     let localProxyUnavailableUntil = 0;
     const DATA_REFRESH_DEBOUNCE_MS = 1000;
@@ -818,11 +822,20 @@
               setDataSyncStatus(
                 `Đang hiển thị dữ liệu đã lưu lúc ${new Date(cachedSnapshot.savedAt).toLocaleString('vi-VN')}; đang đồng bộ...`
               );
-              updateAllViews(true);
+              refreshActiveStudentView();
             }
           }
 
-          const res = await apiCall('getData');
+          let responseMutationVersion = requestMutationVersion;
+          let res = await apiCall('getData');
+          if (pendingStudentMutationCount > 0 || dataRefreshVersion > requestMutationVersion) {
+            if (pendingStudentMutationCount > 0) await waitForStudentMutations();
+            if (sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') !== requestToken || !currentUserRole) {
+              return false;
+            }
+            responseMutationVersion = dataRefreshVersion;
+            res = await apiCall('getData');
+          }
 
           if (!res || res.status !== 'success') {
             throw new Error(res?.message || 'Google Apps Script không trả về success');
@@ -832,7 +845,7 @@
           }
 
           lastDataRefreshAt = Date.now();
-          dataFetchedMutationVersion = requestMutationVersion;
+          dataFetchedMutationVersion = responseMutationVersion;
           applyDataSnapshot(res);
           studentDataLoadSucceeded = true;
           saveAllDataToLocalStorage();
@@ -928,7 +941,7 @@
         customLevelsList,
         trackerManagerName
       ]);
-      if (hasChanged) updateAllViews(true);
+      if (hasChanged) refreshActiveStudentView();
       updateTrackerNavigation();
     }
 
@@ -980,7 +993,7 @@
 
     async function writeDataCacheForCurrentUser() {
       const accountKey = dataCacheAccountKey();
-      if (!accountKey || !studentDataLoadSucceeded) return;
+      if (!accountKey || !studentDataLoadSucceeded || pendingStudentMutationCount > 0) return;
       let database;
       try {
         database = await openDataCacheDatabase();
@@ -1266,12 +1279,12 @@
           throw new Error(result?.message || 'Google Sheet không xác nhận xóa ảnh đại diện.');
         }
         student.avatar = DEFAULT_AVATAR;
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã xóa ảnh đại diện của ${student.name}`);
       } catch (error) {
         student.avatar = previousAvatar;
-        updateAllViews();
+        refreshActiveStudentView();
         console.error('Lỗi xóa ảnh đại diện học viên:', error);
         showToast(`Không xóa được ảnh đại diện: ${error.message}`, 'error');
       }
@@ -1299,7 +1312,7 @@
           throw new Error(result?.message || 'Google Sheet không xác nhận cập nhật ảnh đại diện.');
         }
         student.avatar = uploadedAvatar;
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã cập nhật avatar học viên ${student.name}`);
       } catch (err) {
@@ -2026,9 +2039,8 @@
         student.sessions = Array.isArray(result.sessions) ? result.sessions : Array(40).fill('');
         student.feeStatus = result.feeStatus || 'Đã đóng';
         recalculateCompletedSessions();
-        saveAllDataToLocalStorage();
         closeModal('modal-payment');
-        updateAllViews(true);
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã thanh toán cho ${student.name}`);
       } catch (error) {
@@ -2598,7 +2610,7 @@
       });
       sessionStorage.setItem('TV_GLOBAL_PAGE', pageId);
       document.body.dataset.appPage = pageId;
-      if (pageId === 'page-director-attendance') renderDirectorAttendance();
+      renderStudentPage(pageId);
       if (pageId === 'page-payment-history') void loadPaymentHistory();
     }
 
@@ -3215,6 +3227,24 @@
       void writeDataCacheForCurrentUser();
     }
 
+    function beginStudentMutation() {
+      pendingStudentMutationCount++;
+    }
+
+    function waitForStudentMutations() {
+      if (pendingStudentMutationCount === 0) return Promise.resolve();
+      return new Promise(resolve => pendingStudentMutationWaiters.push(resolve));
+    }
+
+    function finishStudentMutation() {
+      pendingStudentMutationCount = Math.max(0, pendingStudentMutationCount - 1);
+      if (pendingStudentMutationCount === 0) {
+        pendingStudentMutationWaiters.forEach(resolve => resolve());
+        pendingStudentMutationWaiters = [];
+        void writeDataCacheForCurrentUser();
+      }
+    }
+
     function loadDataFromLocalStorage() {
       try {
         Object.values(STORAGE_KEYS).forEach(key => localStorage.removeItem(key));
@@ -3251,24 +3281,59 @@
         .filter(item => item && !/^https?:\/\//i.test(item));
     }
 
-    function updateAllViews(dataIsNormalized = false) {
-      if (!dataIsNormalized) recalculateCompletedSessions();
-      saveAllDataToLocalStorage();
-      populateTeacherFilterSelects();
-      populateAllLevelDropdowns();
-      renderDirectorTable();
-      renderTeacherCards();
-      renderDailySummaryCards();
-      renderDirectorAttendance();
-      renderStudentProfileCards();
-      updateMasterStats();
-      renderMasterPage();
-      renderInactiveStudentsTable();
-      renderTeacherManagementPage();
-      renderLevelManagementPage();
-      initLoginTeacherList();
-      upgradeUiEmojis(uiEmojisUpgraded ? document.getElementById('app-container') : document.body);
-      uiEmojisUpgraded = true;
+    function refreshActiveStudentView() {
+      if (activeStudentViewRefreshScheduled) return;
+      activeStudentViewRefreshScheduled = true;
+      requestAnimationFrame(() => {
+        activeStudentViewRefreshScheduled = false;
+        recalculateCompletedSessions();
+        saveAllDataToLocalStorage();
+        populateTeacherFilterSelects();
+        populateAllLevelDropdowns();
+        initLoginTeacherList();
+        updateMasterStats();
+        renderStudentPage(document.body.dataset.appPage);
+      });
+    }
+
+    function renderStudentPage(pageId) {
+      switch (pageId) {
+        case 'page-admin-master':
+          renderMasterPage();
+          break;
+        case 'page-director-list':
+          renderDirectorTable();
+          break;
+        case 'page-director-attendance':
+          renderDirectorAttendance();
+          break;
+        case 'page-daily-summary':
+          renderDailySummaryCards();
+          break;
+        case 'page-inactive-students':
+          renderInactiveStudentsTable();
+          break;
+        case 'page-manage-teachers':
+          renderTeacherManagementPage();
+          break;
+        case 'page-manage-levels':
+          renderLevelManagementPage();
+          break;
+        case 'page-student-profiles':
+          renderStudentProfileCards();
+          break;
+        case 'page-teacher-attendance':
+          renderTeacherCards();
+          break;
+        case 'page-payment-history':
+          renderPaymentHistory();
+          break;
+        case 'page-director-weekly-schedule':
+          renderDirectorWeeklySchedule();
+          break;
+      }
+      const activePage = document.getElementById(pageId);
+      if (activePage) upgradeUiEmojis(activePage);
     }
 
     function populateTeacherFilterSelects() {
@@ -3301,11 +3366,12 @@
       });
     }
 
-    function renderLevelSelectHtml(currentLevel, onChangeFnString) {
+    function renderLevelSelectHtml(currentLevel, onChangeFnString, studentId) {
       const allLevels = getAllLevels();
       let optionsHtml = `<option value="">-- Chọn cấp độ --</option>`
         + allLevels.map(lvl => `<option value="${lvl}" ${currentLevel === lvl ? 'selected' : ''}>${lvl}</option>`).join('');
-      return `<select onchange="${onChangeFnString}" class="text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#8B1515] text-slate-800 cursor-pointer w-full">${optionsHtml}</select>`;
+      const isSaving = levelSavingStudentIds.has(String(studentId));
+      return `<select onchange="${onChangeFnString}" ${isSaving ? 'disabled title="Đang đồng bộ..."' : ''} class="text-xs font-semibold bg-white border border-slate-300 rounded px-1.5 py-1 outline-none focus:ring-1 focus:ring-[#8B1515] text-slate-800 cursor-pointer w-full">${optionsHtml}</select>`;
     }
 
     function renderClassTypeSelectHtml(student, studentIndex) {
@@ -3346,15 +3412,29 @@
     async function updateStudentLevel(studentIndex, newLevel) {
       const student = studentsData[studentIndex];
       if (!student) return;
+      const studentId = String(student.id);
+      if (levelSavingStudentIds.has(studentId) || student.level === newLevel) return;
+      const previousLevel = student.level;
       student.level = newLevel;
-      updateAllViews();
-      showToast(`Đã đổi cấp độ cho ${student.name}`);
+      levelSavingStudentIds.add(studentId);
+      beginStudentMutation();
 
       try {
-        await apiCall('update_level', { studentId: student.id, level: newLevel });
+        refreshActiveStudentView();
+        const result = await apiCall('update_level', { studentId: student.id, level: newLevel });
+        if (result?.status !== 'success') {
+          throw new Error(result?.message || 'Google Sheet không xác nhận đã đổi cấp độ.');
+        }
+        showToast(`Đã đổi cấp độ cho ${student.name}`);
         void refreshDataAfterMutation();
-      } catch (e) {
-        showToast("✕ Lỗi đồng bộ Google Sheet", "error");
+      } catch (error) {
+        student.level = previousLevel;
+        refreshActiveStudentView();
+        showToast(`Không thể đổi cấp độ: ${error.message}`, 'error');
+      } finally {
+        finishStudentMutation();
+        levelSavingStudentIds.delete(studentId);
+        refreshActiveStudentView();
       }
     }
 
@@ -3363,12 +3443,12 @@
       if (!student || !['director', 'manager'].includes(currentUserRole)) return;
       const studentId = String(student.id);
       if (classTypeSavingStudentIds.has(studentId)) {
-        updateAllViews();
+        refreshActiveStudentView();
         return;
       }
       if (newClassType && !CLASS_TYPE_OPTIONS.includes(newClassType)) {
         showToast('Loại lớp không hợp lệ.', 'error');
-        updateAllViews();
+        refreshActiveStudentView();
         return;
       }
 
@@ -3376,9 +3456,10 @@
       if (previousClassType === newClassType) return;
       student.classType = newClassType;
       classTypeSavingStudentIds.add(studentId);
-      updateAllViews();
+      beginStudentMutation();
 
       try {
+        refreshActiveStudentView();
         const result = await apiCall('updateStudentInfo', {
           student: { id: student.id, classType: newClassType }
         });
@@ -3389,10 +3470,12 @@
         void refreshDataAfterMutation();
       } catch (error) {
         student.classType = previousClassType;
+        refreshActiveStudentView();
         showToast(`Không thể đổi loại lớp: ${error.message}`, 'error');
       } finally {
+        finishStudentMutation();
         classTypeSavingStudentIds.delete(studentId);
-        updateAllViews();
+        refreshActiveStudentView();
       }
     }
 
@@ -3402,11 +3485,11 @@
       if (!Array.isArray(student.sessions)) student.sessions = Array(40).fill("");
       const previousValue = student.sessions[sessionIdx] || '';
       student.sessions[sessionIdx] = value;
-      recalculateCompletedSessions();
-      saveAllDataToLocalStorage();
-      updateAllViews();
+      beginStudentMutation();
 
       try {
+        recalculateCompletedSessions();
+        refreshActiveStudentView();
         const result = await apiCall('updateAttendance', {
           studentId: student.id,
           sessionIndex: sessionIdx + 1,
@@ -3415,23 +3498,24 @@
         if (result?.status !== 'success') throw new Error(result?.message || 'Google Sheet không xác nhận lưu điểm danh.');
         if (result.feeStatus) {
           student.feeStatus = result.feeStatus;
-          saveAllDataToLocalStorage();
-          updateAllViews(true);
+          refreshActiveStudentView();
         }
         void fetchScheduleData(true).then(() => {
           if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
             renderDirectorWeeklySchedule();
           }
         }).catch(() => {});
+        refreshDataAfterMutation();
         showToast(`Đã lưu Buổi ${sessionIdx + 1} cho ${student.name}`);
         return true;
       } catch (error) {
         student.sessions[sessionIdx] = previousValue;
         recalculateCompletedSessions();
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         showToast(`Không lưu được điểm danh: ${error.message}`, 'error');
         return false;
+      } finally {
+        finishStudentMutation();
       }
     }
 
@@ -3728,7 +3812,7 @@
               </div>
             </td>
             <td class="p-1.5 border-r border-slate-200 text-center">
-              ${renderLevelSelectHtml(s.level, `updateStudentLevel(${globalIdx}, this.value)`)}
+              ${renderLevelSelectHtml(s.level, `updateStudentLevel(${globalIdx}, this.value)`, s.id)}
               ${renderClassTypeSelectHtml(s, globalIdx)}
             </td>
             <td class="p-2 text-center border-r border-slate-200 font-bold ${warn.bg} ${warn.text} font-mono">
@@ -3808,7 +3892,7 @@
           <div class="master-mobile-student-meta">
             <label>
               <span>Lớp</span>
-              ${renderLevelSelectHtml(student.level, `updateStudentLevel(${globalIdx}, this.value)`)}
+              ${renderLevelSelectHtml(student.level, `updateStudentLevel(${globalIdx}, this.value)`, student.id)}
               ${renderClassTypeSelectHtml(student, globalIdx)}
             </label>
             <div><span>Ngày đăng ký</span><strong class="master-mobile-meta-value">${escapeHtml(formatDisplayDate(student.regDate) || '---')}</strong></div>
@@ -3950,8 +4034,7 @@
         if (result?.status !== 'success') throw new Error(result?.message || 'Khôi phục lên Sheet thất bại');
         inactiveStudentsData.splice(inactiveIdx, 1);
         studentsData.push(restoredStudent);
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã khôi phục học viên ${student.name}`);
       } catch (err) {
@@ -3995,8 +4078,7 @@
 
         studentsData.splice(studentIdx, 1);
         inactiveStudentsData.push(inactiveStudent);
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã chuyển ${student.name} sang tab Nghỉ Học`);
       } catch (e) {
@@ -4085,7 +4167,7 @@
         newStudent.id = String(result.studentId).trim();
         studentsData.push(newStudent);
         closeModal('modal-add-student');
-        updateAllViews();
+        refreshActiveStudentView();
         showToast(`Đã thêm thành công học viên ${newStudent.name}`);
         void refreshDataAfterMutation();
       } catch (err) {
@@ -4160,6 +4242,10 @@
         ? inactiveStudentsData[editingInactiveStudentIndex]
         : studentsData.find(s => s.id === id);
       if (!student) return;
+      const form = e.currentTarget;
+      const saveButton = form.querySelector('button[type="submit"]');
+      if (saveButton.disabled) return;
+      const originalButtonText = saveButton.textContent;
       const previousStudent = { ...student };
       const requiredProfileFields = [
         ['edit_name', 'Họ và tên'],
@@ -4181,6 +4267,7 @@
       const regDate = getStudentDateInputValue('edit_regDate');
       if (!areStudentDatesValid(dob, regDate)) return;
 
+      const isInactiveEdit = editingInactiveStudentIndex >= 0;
       student.name = document.getElementById('edit_name').value.trim();
       student.dob = formatShortDate(dob);
       student.gender = document.getElementById('edit_gender').value;
@@ -4197,16 +4284,13 @@
         student.phone = student.parentPhone;
       }
 
-      const isInactiveEdit = editingInactiveStudentIndex >= 0;
-      const form = e.currentTarget;
-      const saveButton = form.querySelector('button[type="submit"]');
-      const originalButtonText = saveButton.textContent;
-      if (saveButton.disabled) return;
       saveButton.disabled = true;
-      saveButton.textContent = 'Đang lưu...';
+      saveButton.textContent = 'Đang đồng bộ...';
       form.setAttribute('aria-busy', 'true');
+      beginStudentMutation();
 
       try {
+        refreshActiveStudentView();
         const updates = { id: student.id };
         ['name', 'dob', 'gender', 'level', 'classType', 'regDate', 'parentName', 'parentPhone', 'address', 'feeStatus', 'note', 'avatar']
           .forEach(key => {
@@ -4218,15 +4302,16 @@
         }
         closeModal('modal-edit-student');
         editingInactiveStudentIndex = -1;
-        updateAllViews();
+        refreshActiveStudentView();
         showToast(`Đã cập nhật hồ sơ học viên ${student.name} vào Google Sheet`);
         void refreshDataAfterMutation();
       } catch (err) {
         Object.assign(student, previousStudent);
         editingInactiveStudentIndex = isInactiveEdit ? inactiveStudentsData.indexOf(student) : -1;
-        updateAllViews();
+        refreshActiveStudentView();
         showToast(`✕ Không thể cập nhật hồ sơ lên Google Sheet: ${err.message}`, "error");
       } finally {
+        finishStudentMutation();
         saveButton.disabled = false;
         saveButton.textContent = originalButtonText;
         form.removeAttribute('aria-busy');
@@ -5444,7 +5529,7 @@
               </div>
             </td>
             <td class="p-2 border-r text-center">
-              ${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`)}
+              ${renderLevelSelectHtml(student.level, `updateStudentLevel(${idx}, this.value)`, student.id)}
               ${renderClassTypeSelectHtml(student, idx)}
             </td>
             <td class="p-3 border-r text-center font-mono font-bold ${warn.bg} ${warn.text}">${student.completedSessions || 0} / 40</td>
@@ -5464,17 +5549,20 @@
 
     function generateAssistantCheckboxes(student, index) {
       if (!assistantTeachers.length) return `<span class="text-xs text-slate-400 italic">Chưa có Trợ Giảng</span>`;
+      const isSaving = assistantSavingStudentIds.has(String(student.id));
       return `<div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">` +
         assistantTeachers.map(t => {
           const isChecked = student.assistants?.includes(t) ? 'checked' : '';
           const checkedStyle = isChecked ? 'border-red-200 bg-red-50 text-red-800' : 'border-slate-200 bg-white text-slate-600';
-          return `<label class="inline-flex items-center gap-1.5 border ${checkedStyle} px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:border-red-300"><input type="checkbox" ${isChecked} onchange="toggleAssistant(${index}, '${t}', this.checked)" class="w-3.5 h-3.5 accent-[#8B1515]"> ${t}</label>`;
+          return `<label class="inline-flex items-center gap-1.5 border ${checkedStyle} px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer hover:border-red-300 ${isSaving ? 'opacity-60' : ''}"><input type="checkbox" ${isChecked} ${isSaving ? 'disabled' : ''} onchange="toggleAssistant(${index}, '${t}', this.checked)" class="w-3.5 h-3.5 accent-[#8B1515]"> ${t}</label>`;
         }).join('') + `</div>`;
     }
 
     async function toggleAssistant(studentIdx, teacherName, isChecked) {
       const student = studentsData[studentIdx];
       if (!student) return;
+      const studentId = String(student.id);
+      if (assistantSavingStudentIds.has(studentId)) return;
       const previousAssistants = normalizeAssistants(student.assistants);
       const nextAssistants = [...previousAssistants];
 
@@ -5485,9 +5573,11 @@
         if (teacherIndex !== -1) nextAssistants.splice(teacherIndex, 1);
       }
       student.assistants = nextAssistants;
-      updateAllViews();
+      assistantSavingStudentIds.add(studentId);
+      beginStudentMutation();
 
       try {
+        refreshActiveStudentView();
         const result = await apiCall('update_assistants', { studentId: student.id, assistants: nextAssistants });
         if (!result || result.status !== 'success') {
           throw new Error(result?.message || 'Google Sheet không xác nhận lưu phân công.');
@@ -5496,9 +5586,13 @@
         showToast(`Đã lưu phân công ${teacherName} cho ${student.name}`);
       } catch (error) {
         student.assistants = previousAssistants;
-        updateAllViews();
+        refreshActiveStudentView();
         console.error('Lỗi lưu phân công trợ giảng:', error);
         showToast(`Không lưu được phân công: ${error.message}`, 'error');
+      } finally {
+        finishStudentMutation();
+        assistantSavingStudentIds.delete(studentId);
+        refreshActiveStudentView();
       }
     }
 
@@ -6055,9 +6149,8 @@
       try {
         await apiCall('addLevel', { level: val });
         customLevelsList.push(val);
-        saveAllDataToLocalStorage();
         input.value = '';
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã thêm cấp độ "${val}"`);
       } catch (err) {
@@ -6073,8 +6166,7 @@
         await apiCall('deleteLevel', { level: lvlName });
         defaultLevelOptions = defaultLevelOptions.filter(l => l !== lvlName);
         customLevelsList = customLevelsList.filter(l => l !== lvlName);
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã xóa loại lớp "${lvlName}"`);
       } catch (err) {
@@ -6102,8 +6194,7 @@
       try {
         await apiCall('addTeacher', { teacherName: name, password: pwd });
         assistantTeachers.push(name);
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã thêm trợ giảng ${name}`);
       } catch (err) {
@@ -6130,8 +6221,7 @@
             student.assistants = student.assistants.filter(name => name !== teacherName);
           }
         });
-        saveAllDataToLocalStorage();
-        updateAllViews();
+        refreshActiveStudentView();
         void refreshDataAfterMutation();
         showToast(`Đã xóa trợ giảng ${teacherName}`);
       } catch (err) {
@@ -6157,7 +6247,6 @@
 
       try {
         await apiCall('changePassword', { username: accountName, oldPassword: oldPwd, newPassword: newPwd });
-        saveAllDataToLocalStorage();
         void refreshDataAfterMutation();
         showToast("Đã đổi mật khẩu và cập nhật lên Sheet thành công!");
 
@@ -6350,7 +6439,7 @@
         if (teacherClassName) teacherClassName.innerText = name;
         showPage(restoredPage || 'page-teacher-attendance');
       }
-      updateAllViews();
+      refreshActiveStudentView();
       if (role === 'teacher') loadTeacherTrackerTasks();
     }
 
@@ -6575,7 +6664,6 @@
       setupAllDateInputs();
       loadDataFromLocalStorage();
       initLoginTeacherList();
-      updateAllViews();
       restoreSession();
       if (currentUserRole) {
         await fetchDataFromGoogleSheet();
