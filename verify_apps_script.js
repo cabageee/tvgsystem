@@ -125,13 +125,20 @@ assert(
     && !paymentIndexPage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
     && paymentIndexPage.includes('onclick="resetPaymentHistoryFilters()"')
     && paymentIndexPage.includes('id="payment-history-status" class="sr-only"')
+    && paymentIndexPage.includes('id="payment-filter-assistant"')
     && teacherAttendancePage.includes('id="page-payment-history"')
     && teacherAttendancePage.includes('Theo dõi tháng đã đóng')
     && !teacherAttendancePage.includes('Mỗi ô hiển thị ngày thanh toán (dd/mm)')
+    && teacherAttendancePage.includes('id="payment-filter-assistant"')
     && !sharedScript.includes('Hiển thị ${result.students.length} học viên')
     && sharedScript.includes('function resetPaymentHistoryFilters()')
-    && sharedScript.includes("currentUserRole === 'teacher' ? [currentUserName]"),
-  'Payment history must have the updated filter UI without the removed helper text or visible record count.'
+    && paymentIndexPage.includes('Tìm học viên')
+    && teacherAttendancePage.includes('Tìm học viên')
+    && paymentIndexPage.includes('Trợ giảng phân công')
+    && teacherAttendancePage.includes('Trợ giảng phân công')
+    && sharedScript.includes('payment-filter-from')
+    && sharedScript.includes('payment-filter-to'),
+  'Payment history must have compact student, assigned-assistant, and date filters without the removed helper text or visible record count.'
 );
 const resetPaymentFiltersSource = sharedScript.match(/function resetPaymentHistoryFilters\(\) \{[\s\S]*?\n    \}/);
 assert(resetPaymentFiltersSource, 'Payment history must expose its filter reset action.');
@@ -151,9 +158,10 @@ assert(
   'Resetting payment filters must clear all fields and rerender the table.'
 );
 const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHistory\(\) \{[\s\S]*?\n    \}/);
+const paymentAssistantFilterSource = sharedScript.match(/function updatePaymentAssistantFilter\(\) \{[\s\S]*?\n    \}/);
 const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
 const paymentMonthSource = sharedScript.match(/function getPaymentsForStudentMonth\(payments, studentId, year, month\) \{[\s\S]*?\n    \}/);
-assert(paymentFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, month grouping, and date formatting helpers are required.');
+assert(paymentFilterSource && paymentAssistantFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, assistant options, month grouping, and date formatting helpers are required.');
 assert(
   paymentFilterSource[0].includes('paymentStudentsData.filter')
     && sharedScript.includes('!Array.isArray(result.students)')
@@ -169,7 +177,7 @@ const runPaymentFilter = new Function(
 );
 const paymentFilterValues = {
   'payment-filter-student': 'an',
-  'payment-filter-assistant': 'An',
+  'payment-filter-assistant': '',
   'payment-filter-from': '2026-03-01',
   'payment-filter-to': '2026-03-31'
 };
@@ -179,20 +187,82 @@ const paymentFilterResult = runPaymentFilter(
     { studentId: 'HV001', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-03-01' },
     { studentId: 'HV002', studentName: 'Học viên An Hai', assistantName: 'An', paidAt: '2026-03-31' },
     { studentId: 'HV003', studentName: 'Học viên An', assistantName: 'Bình', paidAt: '2026-03-15' },
-    { studentId: 'HV004', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-04-01' }
+    { studentId: 'HV004', studentName: 'Học viên An', assistantName: 'An', paidAt: '2026-04-01' },
+    { studentId: 'HV005', studentName: 'Học viên An', assistantName: '', paidAt: '2026-03-20' }
   ],
   [
     { id: 'HV001', name: 'Học viên An', assistants: ['An'] },
     { id: 'HV002', name: 'Học viên An Hai', assistants: ['An'] },
-    { id: 'HV003', name: 'Học viên An', assistants: ['Bình'] },
-    { id: 'HV004', name: 'Học viên An', assistants: ['An'] }
+    { id: 'HV003', name: 'Học viên An', assistants: ['Bình', 'An'] },
+    { id: 'HV004', name: 'Học viên An', assistants: ['An'] },
+    { id: 'HV005', name: 'Học viên An', assistants: [] }
   ],
   value => Array.isArray(value) ? value : []
 );
 assert.deepStrictEqual(
   Array.from(paymentFilterResult.payments, payment => payment.studentId),
-  ['HV002', 'HV001'],
-  'Payment filters must match student and assistant and include both selected date boundaries.'
+  ['HV002', 'HV005', 'HV003', 'HV001'],
+  'Payment filters must match student and include both selected date boundaries.'
+);
+paymentFilterValues['payment-filter-assistant'] = 'An';
+assert.deepStrictEqual(
+  Array.from(runPaymentFilter(
+    { getElementById: id => ({ value: paymentFilterValues[id] || '' }) },
+    [
+      { studentId: 'HV001', studentName: 'Học viên An', paidAt: '2026-03-01' },
+      { studentId: 'HV002', studentName: 'Học viên An Hai', paidAt: '2026-03-31' },
+      { studentId: 'HV003', studentName: 'Học viên An', paidAt: '2026-03-15' },
+      { studentId: 'HV004', studentName: 'Học viên An', paidAt: '2026-04-01' },
+      { studentId: 'HV005', studentName: 'Học viên An', paidAt: '2026-03-20' }
+    ],
+    [
+      { id: 'HV001', name: 'Học viên An', assistants: ['An'] },
+      { id: 'HV002', name: 'Học viên An Hai', assistants: ['An'] },
+      { id: 'HV003', name: 'Học viên An', assistants: ['Bình', 'An'] },
+      { id: 'HV004', name: 'Học viên An', assistants: ['An'] },
+      { id: 'HV005', name: 'Học viên An', assistants: [] }
+    ],
+    value => Array.isArray(value) ? value : []
+  ).payments, payment => payment.studentId),
+  ['HV002', 'HV003', 'HV001'],
+  'The assigned assistant filter must include students assigned to that assistant, including multi-assistant students.'
+);
+paymentFilterValues['payment-filter-assistant'] = '__UNASSIGNED__';
+assert.deepStrictEqual(
+  Array.from(runPaymentFilter(
+    { getElementById: id => ({ value: paymentFilterValues[id] || '' }) },
+    [{ studentId: 'HV005', paidAt: '2026-03-20' }],
+    [{ id: 'HV005', name: 'Học viên An', assistants: [] }],
+    value => Array.isArray(value) ? value : []
+  ).payments, payment => payment.studentId),
+  ['HV005'],
+  'The unassigned assistant filter must include only students without an assigned assistant.'
+);
+const assistantOptionsElement = { value: 'An', innerHTML: '' };
+new Function(
+  'document',
+  'paymentStudentsData',
+  'normalizeAssistants',
+  'escapeHtml',
+  `${paymentAssistantFilterSource[0]}\nreturn updatePaymentAssistantFilter();`
+)(
+  { getElementById: id => id === 'payment-filter-assistant' ? assistantOptionsElement : null },
+  [
+    { assistants: ['An', 'Bình'] },
+    { assistants: ['Bình'] },
+    { assistants: [] },
+    { assistants: ['<Lan>'] }
+  ],
+  value => Array.isArray(value) ? value : [],
+  value => String(value).replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character])
+);
+assert(
+  assistantOptionsElement.innerHTML.includes('value="__UNASSIGNED__">Chưa phân công</option>')
+    && assistantOptionsElement.innerHTML.includes('value="&lt;Lan&gt;">&lt;Lan&gt;</option>')
+    && assistantOptionsElement.value === 'An',
+  'Assistant filter options must include unassigned students, escape names, and preserve the selected assistant when reloading.'
 );
 paymentFilterValues['payment-filter-from'] = '2026-04-01';
 paymentFilterValues['payment-filter-to'] = '2026-03-31';
@@ -231,6 +301,9 @@ assert(
 assert(
   sharedScript.includes('Array.from({ length: 12 }')
     && sharedScript.includes('Tháng ${index + 1}')
+    && sharedScript.includes('min-w-[1120px]')
+    && !sharedScript.includes('Trợ giảng phân công</th>')
+    && !sharedScript.includes('Cấp độ / lớp</th>')
     && sharedScript.includes('data-payment-detail="${paymentIndex}"')
     && sharedScript.includes('payment-history-mobile-months')
     && sharedScript.includes('payment-history-desktop hidden md:block')
@@ -242,6 +315,15 @@ assert(
     && sharedStyles.includes('.payment-history-mobile { display: none; }')
     && sharedStyles.includes('.payment-history-desktop { display: none; }'),
   'Payment history must provide clickable monthly records in a desktop table and a responsive mobile layout with a visible desktop scrollbar.'
+);
+const paymentRenderStart = sharedScript.indexOf('function renderPaymentHistory()');
+const paymentRenderEnd = sharedScript.indexOf('async function loadPaymentHistory', paymentRenderStart);
+assert(
+  paymentRenderStart !== -1
+    && paymentRenderEnd > paymentRenderStart
+    && !sharedScript.slice(paymentRenderStart, paymentRenderEnd).includes('student.avatar')
+    && !sharedScript.slice(paymentRenderStart, paymentRenderEnd).includes('getAvatarDisplayUrl'),
+  'Payment history rows and cards must not render student avatars.'
 );
 assert(
   sharedScript.includes("assistants: currentUserRole === 'teacher' ? [currentUserName] : []"),
