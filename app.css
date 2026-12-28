@@ -329,6 +329,28 @@
       border-color: #cbd5e1;
       background: #f8fafc;
     }
+    #page-admin-master #admin-nav-buttons .admin-nav-payment-link {
+      display: inline-flex;
+      min-height: 42px;
+      align-items: center;
+      justify-content: center;
+      padding: 0 13px;
+      border: 1px solid #e0e5ec;
+      border-radius: 11px;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(30, 41, 59, .07);
+      color: #334155;
+      font-size: 12px;
+      font-weight: 650;
+      text-decoration: none;
+      transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+      white-space: nowrap;
+    }
+    #page-admin-master #admin-nav-buttons .admin-nav-payment-link:hover {
+      transform: translateY(-1px);
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
     #app-container header img { border-color: rgba(241, 201, 123, .9); }
     #app-container header h1 { letter-spacing: .075em; }
     #user-info-text { color: #f4d9b3; }
@@ -4578,6 +4600,20 @@
       }
     }
 
+    #app-container input.payment-filter-native-date-picker {
+      position: absolute !important;
+      top: 1px !important;
+      left: 1px !important;
+      width: 1px !important;
+      min-width: 1px !important;
+      max-width: 1px !important;
+      height: 1px !important;
+      min-height: 1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
     .payment-history-scroll {
       width: 100%;
       overflow-x: scroll;

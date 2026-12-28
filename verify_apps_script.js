@@ -22,8 +22,11 @@ const sharedStyles = fs.readFileSync(path.join(outputDirectory, 'SharedStyles.ht
 assert(
   sharedStyles.includes('#app-container .weekly-day-header > div')
     && sharedStyles.includes('min-height: 0;')
-    && sharedStyles.includes('padding: 0;'),
-  'The weekly day label must not inherit the global header sizing and padding.'
+    && sharedStyles.includes('padding: 0;')
+    && sharedStyles.includes('#app-container input.payment-filter-native-date-picker')
+    && sharedStyles.includes('min-height: 1px !important;')
+    && sharedStyles.includes('opacity: 0 !important;'),
+  'Shared Apps Script styles must preserve the weekly day label and hide the native date picker behind its custom input.'
 );
 
 const staticSchedule = fs.readFileSync(path.join(__dirname, 'schedule.html'), 'utf8');
@@ -131,8 +134,7 @@ assert(
     && paymentHistoryPage.includes('id="payment-history-status" class="sr-only"')
     && paymentHistoryPage.includes('id="payment-filter-assistant"')
     && (paymentHistoryPage.match(/placeholder="dd\/mm\/yyyy"/g) || []).length === 2
-    && paymentHistoryPage.includes('id="payment-filter-from-picker"')
-    && paymentHistoryPage.includes('id="payment-filter-to-picker"')
+    && (paymentHistoryPage.match(/class="payment-filter-native-date-picker"/g) || []).length === 2
     && !paymentIndexPage.includes('id="page-payment-history"')
     && !teacherAttendancePage.includes('id="page-payment-history"')
     && paymentIndexPage.includes('href="?page=payment-history"')

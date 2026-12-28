@@ -565,7 +565,7 @@
               <button type="button" aria-label="Chọn ngày bắt đầu" title="Chọn ngày bắt đầu" onclick="openPaymentFilterDatePicker('from')" class="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B1515]">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9h17"></path></svg>
               </button>
-              <input id="payment-filter-from-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('from')" class="pointer-events-none absolute left-1 top-1 h-px w-px opacity-0">
+              <input id="payment-filter-from-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('from')" class="payment-filter-native-date-picker">
             </span>
           </label>
           <label class="block text-xs font-bold text-slate-700">Đến ngày
@@ -574,7 +574,7 @@
               <button type="button" aria-label="Chọn ngày kết thúc" title="Chọn ngày kết thúc" onclick="openPaymentFilterDatePicker('to')" class="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B1515]">
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9h17"></path></svg>
               </button>
-              <input id="payment-filter-to-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('to')" class="pointer-events-none absolute left-1 top-1 h-px w-px opacity-0">
+              <input id="payment-filter-to-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('to')" class="payment-filter-native-date-picker">
             </span>
           </label>
           <div class="grid grid-cols-2 items-end gap-2 sm:col-span-2 xl:col-span-1">
