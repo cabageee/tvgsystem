@@ -2057,8 +2057,16 @@
         .trim()
         .toLocaleLowerCase('vi');
       const assistantFilter = String(document.getElementById('payment-filter-assistant')?.value || '');
-      const fromDate = String(document.getElementById('payment-filter-from')?.value || '');
-      const toDate = String(document.getElementById('payment-filter-to')?.value || '');
+      const fromDateInput = String(document.getElementById('payment-filter-from')?.value || '');
+      const toDateInput = String(document.getElementById('payment-filter-to')?.value || '');
+      const fromDate = parsePaymentFilterDate(fromDateInput);
+      const toDate = parsePaymentFilterDate(toDateInput);
+      if (fromDate === null) {
+        return { error: 'Ngày bắt đầu không hợp lệ. Hãy nhập theo định dạng dd/mm/yyyy.', payments: [], students: [] };
+      }
+      if (toDate === null) {
+        return { error: 'Ngày kết thúc không hợp lệ. Hãy nhập theo định dạng dd/mm/yyyy.', payments: [], students: [] };
+      }
       if (fromDate && toDate && fromDate > toDate) {
         return { error: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.', payments: [], students: [] };
       }
@@ -2081,6 +2089,54 @@
         })
         .sort((a, b) => String(b.paidAt || '').localeCompare(String(a.paidAt || '')));
       return { payments, students, error: '' };
+    }
+
+    function parsePaymentFilterDate(value) {
+      const input = String(value || '').trim();
+      if (!input) return '';
+      const match = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (!match) return null;
+      const day = Number(match[1]);
+      const month = Number(match[2]);
+      const year = Number(match[3]);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+        return null;
+      }
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+
+    function formatPaymentFilterDate(value) {
+      const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+    }
+
+    function syncPaymentFilterDatePicker(boundary) {
+      const textInput = document.getElementById(`payment-filter-${boundary}`);
+      const datePicker = document.getElementById(`payment-filter-${boundary}-picker`);
+      if (!textInput || !datePicker) return;
+      const parsedDate = parsePaymentFilterDate(textInput.value);
+      datePicker.value = parsedDate || '';
+      if (parsedDate) textInput.value = formatPaymentFilterDate(parsedDate);
+    }
+
+    function openPaymentFilterDatePicker(boundary) {
+      const datePicker = document.getElementById(`payment-filter-${boundary}-picker`);
+      if (!datePicker) return;
+      if (typeof datePicker.showPicker === 'function') {
+        datePicker.showPicker();
+      } else {
+        datePicker.focus();
+        datePicker.click();
+      }
+    }
+
+    function setPaymentFilterDateFromPicker(boundary) {
+      const textInput = document.getElementById(`payment-filter-${boundary}`);
+      const datePicker = document.getElementById(`payment-filter-${boundary}-picker`);
+      if (!textInput || !datePicker) return;
+      textInput.value = formatPaymentFilterDate(datePicker.value);
+      renderPaymentHistory();
     }
 
     function updatePaymentAssistantFilter() {
@@ -2124,7 +2180,11 @@
     }
 
     function resetPaymentHistoryFilters() {
-      ['payment-filter-student', 'payment-filter-assistant', 'payment-filter-from', 'payment-filter-to']
+      [
+        'payment-filter-student', 'payment-filter-assistant',
+        'payment-filter-from', 'payment-filter-to',
+        'payment-filter-from-picker', 'payment-filter-to-picker'
+      ]
         .forEach(id => {
           const filter = document.getElementById(id);
           if (filter) filter.value = '';
@@ -2316,8 +2376,8 @@
         .filter(Boolean))]
         .sort((a, b) => Number(b) - Number(a));
       if (!years.length) {
-        const rangeDate = document.getElementById('payment-filter-to')?.value
-          || document.getElementById('payment-filter-from')?.value
+        const rangeDate = parsePaymentFilterDate(document.getElementById('payment-filter-to')?.value)
+          || parsePaymentFilterDate(document.getElementById('payment-filter-from')?.value)
           || getLocalDateInputValue();
         years.push(rangeDate.slice(0, 4));
       }
@@ -2495,9 +2555,9 @@
     }
 
     async function exportPaymentHistoryExcel() {
-      const fromDate = String(document.getElementById('payment-filter-from')?.value || '');
-      const toDate = String(document.getElementById('payment-filter-to')?.value || '');
-      if (!fromDate || !toDate) {
+      const fromDateInput = String(document.getElementById('payment-filter-from')?.value || '');
+      const toDateInput = String(document.getElementById('payment-filter-to')?.value || '');
+      if (!fromDateInput || !toDateInput) {
         showToast('Hãy chọn cả ngày bắt đầu và ngày kết thúc để xuất Excel.', 'error');
         return;
       }
@@ -2506,6 +2566,8 @@
         showToast(filtered.error, 'error');
         return;
       }
+      const fromDate = parsePaymentFilterDate(fromDateInput);
+      const toDate = parsePaymentFilterDate(toDateInput);
       try {
         await loadOptionalLibrary('xlsx');
         const rows = filtered.payments.map(payment => ({

@@ -130,8 +130,13 @@ assert(
     && paymentHistoryPage.includes('onclick="resetPaymentHistoryFilters()"')
     && paymentHistoryPage.includes('id="payment-history-status" class="sr-only"')
     && paymentHistoryPage.includes('id="payment-filter-assistant"')
+    && (paymentHistoryPage.match(/placeholder="dd\/mm\/yyyy"/g) || []).length === 2
+    && paymentHistoryPage.includes('id="payment-filter-from-picker"')
+    && paymentHistoryPage.includes('id="payment-filter-to-picker"')
     && !paymentIndexPage.includes('id="page-payment-history"')
     && !teacherAttendancePage.includes('id="page-payment-history"')
+    && paymentIndexPage.includes('href="?page=payment-history"')
+    && teacherAttendancePage.includes('href="?page=payment-history"')
     && !sharedScript.includes('Hiển thị ${result.students.length} học viên')
     && sharedScript.includes('function resetPaymentHistoryFilters()')
     && paymentHistoryPage.includes('Tìm học viên')
@@ -144,7 +149,11 @@ const resetPaymentFiltersSource = sharedScript.match(/function resetPaymentHisto
 assert(resetPaymentFiltersSource, 'Payment history must expose its filter reset action.');
 let resetFiltersRendered = false;
 const paymentFilterElements = Object.fromEntries(
-  ['payment-filter-student', 'payment-filter-assistant', 'payment-filter-from', 'payment-filter-to']
+  [
+    'payment-filter-student', 'payment-filter-assistant',
+    'payment-filter-from', 'payment-filter-to',
+    'payment-filter-from-picker', 'payment-filter-to-picker'
+  ]
     .map(id => [id, { value: 'filled' }])
 );
 new Function(
@@ -158,10 +167,12 @@ assert(
   'Resetting payment filters must clear all fields and rerender the table.'
 );
 const paymentFilterSource = sharedScript.match(/function getFilteredPaymentHistory\(\) \{[\s\S]*?\n    \}/);
+const paymentFilterDateParserSource = sharedScript.match(/function parsePaymentFilterDate\(value\) \{[\s\S]*?\n    \}/);
+const paymentFilterDateFormatterSource = sharedScript.match(/function formatPaymentFilterDate\(value\) \{[\s\S]*?\n    \}/);
 const paymentAssistantFilterSource = sharedScript.match(/function updatePaymentAssistantFilter\(\) \{[\s\S]*?\n    \}/);
 const paymentDateSource = sharedScript.match(/function paymentDisplayDate\(value\) \{[\s\S]*?\n    \}/);
 const paymentMonthSource = sharedScript.match(/function getPaymentsForStudentMonth\(payments, studentId, year, month\) \{[\s\S]*?\n    \}/);
-assert(paymentFilterSource && paymentAssistantFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, assistant options, month grouping, and date formatting helpers are required.');
+assert(paymentFilterSource && paymentFilterDateParserSource && paymentFilterDateFormatterSource && paymentAssistantFilterSource && paymentDateSource && paymentMonthSource, 'Payment filtering, date input parsing/formatting, assistant options, month grouping, and date display helpers are required.');
 assert(
   paymentFilterSource[0].includes('paymentStudentsData.filter')
     && sharedScript.includes('!Array.isArray(result.students)')
@@ -173,14 +184,19 @@ const runPaymentFilter = new Function(
   'paymentHistoryData',
   'paymentStudentsData',
   'normalizeAssistants',
+  'parsePaymentFilterDate',
   `${paymentFilterSource[0]}\nreturn getFilteredPaymentHistory();`
 );
 const paymentFilterValues = {
   'payment-filter-student': 'an',
   'payment-filter-assistant': '',
-  'payment-filter-from': '2026-03-01',
-  'payment-filter-to': '2026-03-31'
+  'payment-filter-from': '01/03/2026',
+  'payment-filter-to': '31/03/2026'
 };
+const parsePaymentFilterDate = new Function(
+  'value',
+  `${paymentFilterDateParserSource[0]}\nreturn parsePaymentFilterDate(value);`
+);
 const paymentFilterResult = runPaymentFilter(
   { getElementById: id => ({ value: paymentFilterValues[id] || '' }) },
   [
@@ -197,7 +213,8 @@ const paymentFilterResult = runPaymentFilter(
     { id: 'HV004', name: 'Học viên An', assistants: ['An'] },
     { id: 'HV005', name: 'Học viên An', assistants: [] }
   ],
-  value => Array.isArray(value) ? value : []
+  value => Array.isArray(value) ? value : [],
+  parsePaymentFilterDate
 );
 assert.deepStrictEqual(
   Array.from(paymentFilterResult.payments, payment => payment.studentId),
@@ -222,7 +239,8 @@ assert.deepStrictEqual(
       { id: 'HV004', name: 'Học viên An', assistants: ['An'] },
       { id: 'HV005', name: 'Học viên An', assistants: [] }
     ],
-    value => Array.isArray(value) ? value : []
+    value => Array.isArray(value) ? value : [],
+    parsePaymentFilterDate
   ).payments, payment => payment.studentId),
   ['HV002', 'HV003', 'HV001'],
   'The assigned assistant filter must include students assigned to that assistant, including multi-assistant students.'
@@ -233,7 +251,8 @@ assert.deepStrictEqual(
     { getElementById: id => ({ value: paymentFilterValues[id] || '' }) },
     [{ studentId: 'HV005', paidAt: '2026-03-20' }],
     [{ id: 'HV005', name: 'Học viên An', assistants: [] }],
-    value => Array.isArray(value) ? value : []
+    value => Array.isArray(value) ? value : [],
+    parsePaymentFilterDate
   ).payments, payment => payment.studentId),
   ['HV005'],
   'The unassigned assistant filter must include only students without an assigned assistant.'
@@ -264,12 +283,19 @@ assert(
     && assistantOptionsElement.value === 'An',
   'Assistant filter options must include unassigned students, escape names, and preserve the selected assistant when reloading.'
 );
-paymentFilterValues['payment-filter-from'] = '2026-04-01';
-paymentFilterValues['payment-filter-to'] = '2026-03-31';
+paymentFilterValues['payment-filter-from'] = '01/04/2026';
+paymentFilterValues['payment-filter-to'] = '31/03/2026';
 assert(
-  runPaymentFilter({ getElementById: id => ({ value: paymentFilterValues[id] || '' }) }, []).error,
+  runPaymentFilter({ getElementById: id => ({ value: paymentFilterValues[id] || '' }) }, [], [], () => [], parsePaymentFilterDate).error,
   'Invalid payment date ranges must be reported.'
 );
+assert.strictEqual(parsePaymentFilterDate('29/02/2024'), '2024-02-29', 'Valid leap-day filters must be converted to ISO dates.');
+assert.strictEqual(parsePaymentFilterDate('29/02/2025'), null, 'Impossible calendar dates must be rejected.');
+const formatPaymentFilterDate = new Function(
+  'value',
+  `${paymentFilterDateFormatterSource[0]}\nreturn formatPaymentFilterDate(value);`
+);
+assert.strictEqual(formatPaymentFilterDate('2026-03-01'), '01/03/2026', 'Date-picker selections must display as dd/mm/yyyy.');
 const formatPaymentDate = new Function('value', `${paymentDateSource[0]}\nreturn paymentDisplayDate(value);`);
 assert.strictEqual(formatPaymentDate('2026-12-27'), '27/12', 'Payment dates must be displayed as dd/MM.');
 const getStudentMonthPayments = new Function(
