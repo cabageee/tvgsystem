@@ -136,7 +136,12 @@ function createSharedScript() {
   if (/<\/script/i.test(appJs)) {
     throw new Error('The shared JavaScript contains a closing script tag and cannot be safely embedded.');
   }
-  return `<script>\n${appJs}\n</script>`;
+  const pako = readSource('node_modules/pako/dist/pako.min.js');
+  const utif = readSource('node_modules/utif/UTIF.js');
+  if (/<\/script/i.test(pako) || /<\/script/i.test(utif)) {
+    throw new Error('An image decoder contains a closing script tag and cannot be safely embedded.');
+  }
+  return `<script>\n${pako}\n${utif}\n${appJs}\n</script>`;
 }
 
 function createBrandLogo() {

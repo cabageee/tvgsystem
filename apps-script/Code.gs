@@ -421,7 +421,7 @@ function doGet(e) {
 
 function doPost(e) {
   if (e && e.parameter && e.parameter.requestId) {
-    return uploadAvatarToDrive_(e.parameter);
+    return uploadAvatarToDrive_(e.parameter, e.files);
   }
 
   if (e && e.parameter && e.parameter.apiPayload) {
@@ -543,7 +543,7 @@ function getPaymentReceiptFolder_() {
   }
 }
 
-function uploadAvatarToDrive_(params) {
+function uploadAvatarToDrive_(params, files) {
   const requestId = String(params.requestId || '');
   let result;
   try {
@@ -571,17 +571,20 @@ function uploadAvatarToDrive_(params) {
       throw new Error('Loại ảnh tải lên không hợp lệ.');
     }
 
-    const mimeType = String(params.mimeType || '');
+    const uploadedOriginal = files && files.originalFile;
+    const originalFileBlob = Array.isArray(uploadedOriginal) ? uploadedOriginal[0] : uploadedOriginal;
+    const mimeType = String(originalFileBlob?.getContentType() || params.mimeType || '');
     const dataUrl = String(params.dataUrl || '');
     const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
-    if (!ALLOWED_AVATAR_TYPES.includes(mimeType) || !match || match[1] !== mimeType) {
+    if (!ALLOWED_AVATAR_TYPES.includes(mimeType)
+      || (!originalFileBlob && (!match || match[1] !== mimeType))) {
       throw new Error('File không phải ảnh PNG, JPEG hoặc WebP hợp lệ.');
     }
-    if (dataUrl.length > Math.ceil(MAX_AVATAR_BYTES * 4 / 3) + 256) {
+    if (!originalFileBlob && dataUrl.length > Math.ceil(MAX_AVATAR_BYTES * 4 / 3) + 256) {
       throw new Error('Ảnh không được vượt quá 5 MB.');
     }
 
-    const bytes = Utilities.base64Decode(match[2]);
+    const bytes = originalFileBlob ? originalFileBlob.getBytes() : Utilities.base64Decode(match[2]);
     if (bytes.length > MAX_AVATAR_BYTES) {
       throw new Error('Ảnh không được vượt quá 5 MB.');
     }
@@ -599,6 +602,37 @@ function uploadAvatarToDrive_(params) {
       mimeType,
       `${safeName || 'avatar'}_${Date.now()}.${extensionByType[mimeType]}`
     );
+    const uploadedThumbnail = files && files.thumbnailFile;
+    const thumbnailFileBlob = Array.isArray(uploadedThumbnail) ? uploadedThumbnail[0] : uploadedThumbnail;
+    const thumbnailMimeType = String(thumbnailFileBlob?.getContentType() || params.thumbnailMimeType || '');
+    const thumbnailDataUrl = String(params.thumbnailDataUrl || '');
+    const thumbnailMatch = thumbnailDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    const hasThumbnailPair = Boolean(thumbnailDataUrl);
+    if (hasThumbnailPair && (
+      !ALLOWED_AVATAR_TYPES.includes(thumbnailMimeType)
+      || (!thumbnailFileBlob && (!thumbnailMatch || thumbnailMatch[1] !== thumbnailMimeType))
+    )) {
+      throw new Error('Ảnh xem trước không hợp lệ.');
+    }
+    if (hasThumbnailPair && !thumbnailFileBlob
+      && thumbnailDataUrl.length > Math.ceil(MAX_AVATAR_BYTES * 4 / 3) + 256) {
+      throw new Error('Ảnh xem trước không được vượt quá 5 MB.');
+    }
+    const thumbnailBytes = hasThumbnailPair
+      ? (thumbnailFileBlob ? thumbnailFileBlob.getBytes() : Utilities.base64Decode(thumbnailMatch[2]))
+      : [];
+    if (hasThumbnailPair && thumbnailBytes.length > MAX_AVATAR_BYTES) {
+      throw new Error('Ảnh xem trước không được vượt quá 5 MB.');
+    }
+    const thumbnailBlob = hasThumbnailPair
+      ? Utilities.newBlob(
+        thumbnailBytes,
+        thumbnailMimeType,
+        `${String(params.thumbnailFileName || 'payment-thumbnail')
+          .replace(/[^a-zA-Z0-9_-]/g, '_')
+          .slice(0, 80) || 'payment-thumbnail'}_${Date.now()}.${extensionByType[thumbnailMimeType]}`
+      )
+      : null;
     const relatedReceiptUrl = String(params.relatedReceiptUrl || '').trim();
     if (uploadType === 'payment-thumbnail') {
       const relatedReceiptFile = getPaymentReceiptFile_(relatedReceiptUrl);
@@ -606,7 +640,8 @@ function uploadAvatarToDrive_(params) {
         throw new Error('Ảnh biên nhận gốc không hợp lệ.');
       }
     }
-    const file = (isPaymentUpload ? getPaymentReceiptFolder_() : getAvatarFolder_()).createFile(blob);
+    const folder = isPaymentUpload ? getPaymentReceiptFolder_() : getAvatarFolder_();
+    const file = folder.createFile(blob);
     if (uploadType === 'avatar') {
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     }
@@ -615,12 +650,19 @@ function uploadAvatarToDrive_(params) {
       file.setDescription(`TVG_PAYMENT_RECEIPT_THUMBNAIL:${relatedReceiptFileId}`);
     }
 
+    let thumbnailUrl = '';
+    if (thumbnailBlob) {
+      const thumbnailFile = folder.createFile(thumbnailBlob);
+      thumbnailFile.setDescription(`TVG_PAYMENT_RECEIPT_THUMBNAIL:${file.getId()}`);
+      thumbnailUrl = `https://drive.google.com/file/d/${thumbnailFile.getId()}/view`;
+    }
     result = {
       requestId: requestId,
       success: true,
       url: isPaymentUpload
         ? `https://drive.google.com/file/d/${file.getId()}/view`
-        : `https://drive.google.com/uc?export=view&id=${file.getId()}`
+        : `https://drive.google.com/uc?export=view&id=${file.getId()}`,
+      thumbnailUrl
     };
   } catch (error) {
     Logger.log(`Upload ảnh ${requestId} thất bại: ${error && error.message ? error.message : String(error)}`);
