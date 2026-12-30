@@ -1306,7 +1306,8 @@
       uploadType = 'avatar',
       relatedReceiptUrl = '',
       isOptimizedPaymentImage = false,
-      thumbnailFile = null
+      thumbnailFile = null,
+      forceBase64 = false
     ) {
       const uploadFile = uploadType === 'payment' && !isOptimizedPaymentImage
         ? await optimizePaymentReceiptImage(file)
@@ -1318,7 +1319,9 @@
         throw new Error('Ảnh không được vượt quá 5 MB.');
       }
 
-      const useMultipartPair = Boolean(thumbnailFile && typeof DataTransfer === 'function');
+      const useMultipartPair = Boolean(
+        thumbnailFile && typeof DataTransfer === 'function' && !forceBase64
+      );
       const dataUrl = useMultipartPair ? '' : await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -1441,6 +1444,19 @@
           }
         });
       } catch (error) {
+        if (useMultipartPair
+          && String(error?.message || '').includes('File không phải ảnh PNG, JPEG hoặc WebP hợp lệ')) {
+          return uploadAvatarFile(
+            file,
+            studentId,
+            newStudent,
+            uploadType,
+            relatedReceiptUrl,
+            isOptimizedPaymentImage,
+            thumbnailFile,
+            true
+          );
+        }
         iframe.remove();
         form.remove();
         throw error;
@@ -2168,8 +2184,22 @@
           thumbnailFile
         );
         if (studentId !== activePaymentStudentId || uploadSequence !== activePaymentUploadSequence) return;
-        activePaymentReceiptUrl = pairResult.url;
-        activePaymentReceiptThumbnailUrl = pairResult.thumbnailUrl;
+        if (typeof pairResult === 'string') {
+          activePaymentReceiptUrl = pairResult;
+          if (status) status.textContent = 'Đã lưu ảnh gốc, đang tạo ảnh xem trước...';
+          const receiptThumbnailUrl = await uploadAvatarFile(
+            thumbnailFile,
+            studentId,
+            false,
+            'payment-thumbnail',
+            pairResult
+          );
+          if (studentId !== activePaymentStudentId || uploadSequence !== activePaymentUploadSequence) return;
+          activePaymentReceiptThumbnailUrl = receiptThumbnailUrl;
+        } else {
+          activePaymentReceiptUrl = pairResult.url;
+          activePaymentReceiptThumbnailUrl = pairResult.thumbnailUrl;
+        }
         if (status) {
           status.textContent = 'Đã lưu biên nhận và ảnh xem trước lên Google Drive.';
           status.className = 'text-xs font-semibold text-emerald-700';
