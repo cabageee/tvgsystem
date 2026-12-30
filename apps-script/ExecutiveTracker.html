@@ -593,7 +593,7 @@
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="?page=index" aria-label="Thiên Vy Global — về trang chủ">
+      <a class="brand" href="?page=index" onclick="sessionStorage.setItem('TV_GLOBAL_PAGE', 'page-admin-master')" aria-label="Thiên Vy Global — về trang chủ">
         <div class="brand-mark"><img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-tvg-brand-logo alt=""></div>
         <div><h1>Thiên Vy Global</h1><p class="subtitle">Điều phối công việc</p></div>
       </a>
@@ -617,7 +617,7 @@
       <p id="tracker-error-message"></p>
       <div class="toolbar-actions" style="justify-content:center;margin-top:12px">
         <button id="tracker-retry" class="button button-primary" type="button">Thử lại</button>
-        <a class="button button-light" href="?page=index">Về hệ thống</a>
+        <a class="button button-light" href="?page=index" onclick="sessionStorage.setItem('TV_GLOBAL_PAGE', 'page-admin-master')">Về hệ thống</a>
       </div>
     </section>
     <section id="tracker-screen" hidden>
