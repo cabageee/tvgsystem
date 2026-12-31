@@ -2586,9 +2586,17 @@
               </label>
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label class="block text-xs font-bold text-slate-700">Ngày thanh toán
-                <input id="legacy-payment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
-              </label>
+              <div>
+                <label id="legacy-payment-date-label" class="block text-xs font-bold text-slate-700">Ngày thanh toán</label>
+                <div role="group" aria-labelledby="legacy-payment-date-label" class="mt-1.5 flex w-full items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100">
+                  <input id="legacy-payment-date-day" type="text" inputmode="numeric" maxlength="2" placeholder="dd" aria-label="Ngày thanh toán - ngày" autocomplete="off" class="w-8 bg-transparent text-center outline-none">
+                  <span aria-hidden="true" class="text-slate-500">/</span>
+                  <input id="legacy-payment-date-month" type="text" inputmode="numeric" maxlength="2" placeholder="mm" aria-label="Ngày thanh toán - tháng" autocomplete="off" class="w-8 bg-transparent text-center outline-none">
+                  <span aria-hidden="true" class="text-slate-500">/</span>
+                  <input id="legacy-payment-date-year" type="text" inputmode="numeric" maxlength="4" placeholder="yyyy" aria-label="Ngày thanh toán - năm" autocomplete="off" class="w-12 bg-transparent text-center outline-none">
+                </div>
+                <input id="legacy-payment-date" type="hidden">
+              </div>
               <label class="block text-xs font-bold text-slate-700">Hình thức
                 <select id="legacy-payment-method" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
                   <option value="">Chưa rõ</option>
@@ -2622,6 +2630,7 @@
           </form>
         </section>`;
       document.body.appendChild(modal);
+      setupStudentDateInput('legacy-payment-date');
       const updateCoveragePreview = () => {
         const preview = document.getElementById('legacy-payment-coverage-preview');
         const periodStart = document.getElementById('legacy-payment-period-start')?.value;
@@ -2682,7 +2691,6 @@
       const modal = ensureLegacyPaymentModal();
       const studentSelect = document.getElementById('legacy-payment-student');
       const assistantFilter = document.getElementById('legacy-payment-assistant-filter');
-      const paidAt = document.getElementById('legacy-payment-date');
       const periodStart = document.getElementById('legacy-payment-period-start');
       const monthCount = document.getElementById('legacy-payment-month-count');
       const method = document.getElementById('legacy-payment-method');
@@ -2711,7 +2719,7 @@
         studentSelect.innerHTML = `<option value="${escapeHtml(fixedStudentId)}">${escapeHtml(fixedStudent.name || 'Chưa có tên')} · ${escapeHtml(fixedStudentId)}</option>`;
         studentSelect.value = fixedStudentId;
       }
-      paidAt.value = formatPaymentFilterDate(today);
+      setStudentDateInputValue('legacy-payment-date', formatPaymentFilterDate(today));
       periodStart.value = String(options.periodStart || today.slice(0, 7));
       monthCount.value = '1';
       method.value = '';
@@ -2737,7 +2745,6 @@
       const fixedStudent = paymentStudentsData.find(student => String(student.id || '') === String(payment.studentId || ''));
       const studentSelect = document.getElementById('legacy-payment-student');
       const assistantFilter = document.getElementById('legacy-payment-assistant-filter');
-      const paidAt = document.getElementById('legacy-payment-date');
       const periodStart = document.getElementById('legacy-payment-period-start');
       const monthCount = document.getElementById('legacy-payment-month-count');
       const method = document.getElementById('legacy-payment-method');
@@ -2747,7 +2754,7 @@
       studentSelect.disabled = true;
       studentSelect.innerHTML = `<option value="${escapeHtml(String(payment.studentId || ''))}">${escapeHtml(payment.studentName || fixedStudent?.name || 'Chưa có tên')} · ${escapeHtml(String(payment.studentId || ''))}</option>`;
       studentSelect.value = String(payment.studentId || '');
-      paidAt.value = formatPaymentFilterDate(payment.paidAt);
+      setStudentDateInputValue('legacy-payment-date', formatPaymentFilterDate(payment.paidAt));
       periodStart.value = String(payment.coveredMonths?.[0] || String(payment.paidAt || '').slice(0, 7));
       const existingCount = Number(payment.coveredMonths?.length || 1);
       [12, 24, 36].forEach(count => {
@@ -2770,7 +2777,7 @@
 
     async function saveLegacyPayment() {
       const studentId = String(document.getElementById('legacy-payment-student')?.value || '');
-      const paidAtInput = String(document.getElementById('legacy-payment-date')?.value || '');
+      const paidAtInput = getStudentDateInputValue('legacy-payment-date');
       const paidAt = parsePaymentFilterDate(paidAtInput);
       const periodStart = String(document.getElementById('legacy-payment-period-start')?.value || '');
       const monthCount = Number(document.getElementById('legacy-payment-month-count')?.value);
