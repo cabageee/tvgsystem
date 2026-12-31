@@ -51,7 +51,7 @@ const TRACKER_WEEKLY_MAINTENANCE_PROPERTY_ = 'TRACKER_LAST_WEEKLY_MAINTENANCE';
 const STUDENT_ID_RENUMBERED_PROPERTY_ = 'TVG_STUDENT_IDS_RENUMBERED_V1';
 const STUDENT_SCHEDULE_COLUMN_ = 'Lịch học';
 const STUDENT_SCHEDULE_MIGRATION_PROPERTY_ = 'TVG_STUDENT_SCHEDULE_MIGRATED_V1';
-const MASTER_DATA_CACHE_KEY_ = 'TVG_MASTER_DATA_CACHE_V1';
+const MASTER_DATA_CACHE_KEY_ = 'TVG_MASTER_DATA_CACHE_V2';
 const LOGIN_OPTIONS_CACHE_KEY_ = 'TVG_LOGIN_OPTIONS_CACHE_V1';
 const MASTER_DATA_CACHE_TTL_SECONDS_ = 8;
 const LOGIN_OPTIONS_CACHE_TTL_SECONDS_ = 30;
@@ -3892,7 +3892,7 @@ function readStudents(studentSheet, attendanceSheet) {
         classType: classFields.classType,
         regDate: formatCell(row[5]),
         parentName: String(row[6] || ''),
-        parentPhone: String(row[7] || ''),
+        parentPhone: normalizePhoneForRead_(row[7]),
         address: String(row[8] || ''),
         feeStatus: String(row[9] || ''),
         note: String(row[10] || ''),
@@ -3925,7 +3925,7 @@ function readInactive(sheet) {
         classType: classFields.classType,
         regDate: formatCell(row[5]),
         parentName: String(row[6] || ''),
-        parentPhone: String(row[7] || ''),
+        parentPhone: normalizePhoneForRead_(row[7]),
         feeStatus: String(row[8] || ''),
         address: String(row[9] || ''),
         note: String(row[10] || ''),
@@ -3934,6 +3934,12 @@ function readInactive(sheet) {
         inactiveReason: String(row[13] || '')
       };
     });
+}
+
+function normalizePhoneForRead_(value) {
+  const phone = String(value || '').trim();
+  if (/^\d{9}$/.test(phone)) return '0' + phone;
+  return phone;
 }
 
 function readTeachers(sheet) {
