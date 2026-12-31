@@ -2587,7 +2587,7 @@
             </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label class="block text-xs font-bold text-slate-700">Ngày thanh toán
-                <input id="legacy-payment-date" type="date" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
+                <input id="legacy-payment-date" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" required class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
               </label>
               <label class="block text-xs font-bold text-slate-700">Hình thức
                 <select id="legacy-payment-method" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-100">
@@ -2711,7 +2711,7 @@
         studentSelect.innerHTML = `<option value="${escapeHtml(fixedStudentId)}">${escapeHtml(fixedStudent.name || 'Chưa có tên')} · ${escapeHtml(fixedStudentId)}</option>`;
         studentSelect.value = fixedStudentId;
       }
-      paidAt.value = today;
+      paidAt.value = formatPaymentFilterDate(today);
       periodStart.value = String(options.periodStart || today.slice(0, 7));
       monthCount.value = '1';
       method.value = '';
@@ -2747,7 +2747,7 @@
       studentSelect.disabled = true;
       studentSelect.innerHTML = `<option value="${escapeHtml(String(payment.studentId || ''))}">${escapeHtml(payment.studentName || fixedStudent?.name || 'Chưa có tên')} · ${escapeHtml(String(payment.studentId || ''))}</option>`;
       studentSelect.value = String(payment.studentId || '');
-      paidAt.value = String(payment.paidAt || '');
+      paidAt.value = formatPaymentFilterDate(payment.paidAt);
       periodStart.value = String(payment.coveredMonths?.[0] || String(payment.paidAt || '').slice(0, 7));
       const existingCount = Number(payment.coveredMonths?.length || 1);
       [12, 24, 36].forEach(count => {
@@ -2770,7 +2770,8 @@
 
     async function saveLegacyPayment() {
       const studentId = String(document.getElementById('legacy-payment-student')?.value || '');
-      const paidAt = String(document.getElementById('legacy-payment-date')?.value || '');
+      const paidAtInput = String(document.getElementById('legacy-payment-date')?.value || '');
+      const paidAt = parsePaymentFilterDate(paidAtInput);
       const periodStart = String(document.getElementById('legacy-payment-period-start')?.value || '');
       const monthCount = Number(document.getElementById('legacy-payment-month-count')?.value);
       const button = document.getElementById('legacy-payment-submit');
