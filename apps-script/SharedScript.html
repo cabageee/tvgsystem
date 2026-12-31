@@ -4004,6 +4004,14 @@ X.B(E,Y);return E}return J}())
           || getLocalDateInputValue();
         years.push(rangeDate.slice(0, 4));
       }
+      const summaryRecords = document.getElementById('payment-summary-records');
+      const summaryStudents = document.getElementById('payment-summary-students');
+      const summaryMonths = document.getElementById('payment-summary-months');
+      if (summaryRecords) summaryRecords.textContent = String(result.payments.length);
+      if (summaryStudents) summaryStudents.textContent = String(new Set(result.payments.map(payment => payment.studentId)).size);
+      if (summaryMonths) summaryMonths.textContent = String(new Set(result.payments.flatMap(payment =>
+        Array.isArray(payment.coveredMonths) ? payment.coveredMonths : []
+      )).size);
 
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
@@ -4016,15 +4024,21 @@ X.B(E,Y);return E}return J}())
         const renderDesktopRow = student => {
           const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
             const monthPayments = getPaymentsForStudentMonth(result.payments, student.id, year, monthIndex + 1);
-            const paymentButtons = paymentDateButtons(student, monthPayments);
+            const paymentButtons = paymentDateButtons(student, monthPayments) || '<span class="payment-empty-plus">＋</span>';
             const cellEditIndex = monthPayments.length ? paymentHistoryData.indexOf(monthPayments[0]) : -1;
             const cellData = cellEditIndex >= 0
               ? `data-payment-edit="${cellEditIndex}"`
               : `data-payment-empty="${escapeHtml(student.id)}|${year}-${String(monthIndex + 1).padStart(2, '0')}"`;
-            return `<td ${cellData} class="cursor-pointer border-r border-slate-100 p-2 text-center hover:bg-emerald-50/60"><div class="flex min-h-10 flex-wrap items-center justify-center gap-1">${paymentButtons}</div></td>`;
+            return `<td ${cellData} class="payment-history-month-cell cursor-pointer"><div class="payment-history-month-inner">${paymentButtons}</div></td>`;
           }).join('');
-          return `<tr class="transition-colors hover:bg-emerald-50/40">
-            <td class="sticky left-0 z-10 min-w-52 border-r border-slate-200 bg-white px-4 py-3 font-bold text-slate-800">${escapeHtml(student.name || 'Chưa có tên')}</td>
+          const initials = String(student.name || 'H').trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
+          return `<tr class="payment-history-row">
+            <td class="payment-history-student-cell">
+              <div class="payment-history-student-inner">
+                <div class="payment-history-student-avatar">${escapeHtml(initials || 'H')}</div>
+                <div class="payment-history-student-copy"><strong>${escapeHtml(student.name || 'Chưa có tên')}</strong><span>${escapeHtml(student.id || '—')}</span></div>
+              </div>
+            </td>
             ${monthCells}
           </tr>`;
         };
@@ -4041,25 +4055,30 @@ X.B(E,Y);return E}return J}())
               <div class="payment-history-mobile-month-dates">${paymentButtons}</div>
             </div>`;
           }).join('');
+          const initials = String(student.name || 'H').trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
           return `<article class="payment-history-mobile-student">
-            <h4 class="truncate text-sm font-extrabold text-slate-800">${escapeHtml(student.name || 'Chưa có tên')}</h4>
+            <div class="payment-history-mobile-student-head">
+              <div class="payment-history-student-avatar">${escapeHtml(initials || 'H')}</div>
+              <div><h4>${escapeHtml(student.name || 'Chưa có tên')}</h4><span>${escapeHtml(student.id || '—')}</span></div>
+            </div>
             <div class="payment-history-mobile-months">${monthCards}</div>
           </article>`;
         };
         const emptyState = '<div class="flex flex-col items-center gap-2 px-4 py-10 text-center text-slate-500"><span aria-hidden="true" class="text-3xl">🔎</span><span class="font-bold text-slate-700">Không tìm thấy học viên phù hợp</span><span class="text-xs">Thử đổi từ khóa hoặc xóa bộ lọc để xem lại danh sách.</span></div>';
         return `
-          <section class="payment-year-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Lịch sử học phí năm ${escapeHtml(year)}">
-            <h3 class="flex items-center gap-2 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-amber-50 px-4 py-3 text-sm font-extrabold text-slate-800">
-              <span aria-hidden="true" class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-base shadow-sm">📅</span>
-              Năm ${escapeHtml(year)}
+          <section class="payment-year-card" aria-label="Lịch sử học phí năm ${escapeHtml(year)}">
+            <h3 class="payment-year-heading">
+              <span aria-hidden="true" class="payment-year-icon">📅</span>
+              <span><small>Năm học phí</small><strong>${escapeHtml(year)}</strong></span>
+              <em>${result.students.length} học viên</em>
             </h3>
             <div class="payment-history-desktop hidden md:block">
               <div class="payment-history-scroll">
                 <table class="w-full min-w-[1120px] border-collapse text-left text-xs">
                   <thead class="bg-slate-50 text-slate-600">
                     <tr>
-                      <th class="sticky left-0 z-20 min-w-52 border-b border-r border-slate-200 bg-slate-100 px-4 py-3.5">Học viên</th>
-                      ${Array.from({ length: 12 }, (_value, index) => `<th class="min-w-[72px] border-b border-r border-slate-200 bg-slate-100 p-2.5 text-center font-extrabold whitespace-nowrap">Tháng ${index + 1}</th>`).join('')}
+                      <th class="payment-history-student-heading">Học viên</th>
+                      ${Array.from({ length: 12 }, (_value, index) => `<th class="payment-history-month-heading" aria-label="Tháng ${index + 1}"><span>THÁNG</span>${index + 1}</th>`).join('')}
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-100 bg-white">
@@ -4078,11 +4097,11 @@ X.B(E,Y);return E}return J}())
           if (element.tagName === 'BUTTON') event.stopPropagation();
           showLegacyPaymentEdit(Number(element.dataset.paymentEdit));
         });
-        body.querySelectorAll('[data-payment-delete]').forEach(button => {
-          button.addEventListener('click', event => {
-            event.stopPropagation();
-            showDeletePaymentConfirmation(Number(button.dataset.paymentDelete));
-          });
+      });
+      body.querySelectorAll('[data-payment-delete]').forEach(button => {
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          showDeletePaymentConfirmation(Number(button.dataset.paymentDelete));
         });
       });
       body.querySelectorAll('[data-payment-empty]').forEach(cell => {

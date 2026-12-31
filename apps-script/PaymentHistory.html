@@ -584,51 +584,56 @@
         <span class="text-[9px] sm:text-[10px] bg-red-200 text-red-800 px-2 py-1 rounded font-mono font-bold self-start sm:self-auto">CẦN GIA HẠN HOẶC KIỂM TRA</span>
       </div>
 
-      <section id="page-payment-history" class="space-y-5">
-        <div class="page-heading payment-history-heading">
-          <div class="flex items-start gap-3">
-            <span aria-hidden="true" class="mt-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-xl text-emerald-800">💳</span>
+      <section id="page-payment-history" class="payment-page space-y-5">
+        <div class="payment-hero">
+          <div class="payment-hero-brand">
+            <img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" data-tvg-brand-logo onerror="this.src='https://cdn-icons-png.flaticon.com/512/3135/3135715.png'" alt="Logo Thiên Vy Global" class="payment-hero-logo">
             <div>
-              <p class="eyebrow">Học phí theo học sinh</p>
-              <h2>Theo dõi tháng đã đóng</h2>
+              <p class="payment-hero-eyebrow">Thiên Vy Global · Học phí</p>
+              <h2>Lịch sử thanh toán</h2>
+              <p>Theo dõi tháng đã đóng, giao dịch và dữ liệu nhập bổ sung theo từng học viên.</p>
             </div>
           </div>
-          <div class="page-heading-actions flex flex-wrap gap-2">
-            <button type="button" onclick="showPage(['director', 'manager'].includes(currentUserRole) ? 'page-admin-master' : 'page-teacher-attendance')" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">← Quay lại</button>
-            <button type="button" onclick="loadPaymentHistory(true)" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50">🔄 Làm mới</button>
-            <button id="payment-import-legacy-button" type="button" onclick="showLegacyPaymentImport()" class="hidden rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100">＋ Nhập dữ liệu cũ</button>
+          <div class="payment-hero-actions">
+            <button type="button" onclick="showPage(['director', 'manager'].includes(currentUserRole) ? 'page-admin-master' : 'page-teacher-attendance')" class="payment-action-button payment-action-button--ghost">← Quay lại</button>
+            <button type="button" onclick="loadPaymentHistory(true)" class="payment-action-button payment-action-button--ghost">↻ Làm mới</button>
+            <button id="payment-import-legacy-button" type="button" onclick="showLegacyPaymentImport()" class="payment-action-button payment-action-button--primary hidden">＋ Nhập dữ liệu cũ</button>
           </div>
         </div>
-        <div class="payment-history-filters grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 xl:grid-cols-[minmax(220px,1fr)_minmax(170px,210px)_minmax(150px,190px)_minmax(150px,190px)_auto] sm:p-5">
-          <label class="block text-xs font-bold text-slate-700">Tìm học viên
-            <input id="payment-filter-student" type="search" oninput="renderPaymentHistory()" placeholder="Nhập tên hoặc mã học viên..." class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-          </label>
-          <label class="block text-xs font-bold text-slate-700">Trợ giảng phân công
-            <select id="payment-filter-assistant" onchange="renderPaymentHistory()" class="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-              <option value="">Tất cả trợ giảng</option>
-            </select>
-          </label>
-          <label class="block text-xs font-bold text-slate-700">Từ ngày
-            <span class="payment-filter-date-control">
-              <input id="payment-filter-from" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Từ ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('from')" onchange="renderPaymentHistory()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 pr-11 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-              <button type="button" aria-label="Chọn ngày bắt đầu" title="Chọn ngày bắt đầu" onclick="openPaymentFilterDatePicker('from')" class="payment-filter-calendar-button">
-                <i class="ui-icon ui-icon--calendar fa-solid fa-calendar-days" aria-hidden="true"></i>
-              </button>
-              <input id="payment-filter-from-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('from')" class="payment-filter-native-date-picker">
-            </span>
-          </label>
-          <label class="block text-xs font-bold text-slate-700">Đến ngày
-            <span class="payment-filter-date-control">
-              <input id="payment-filter-to" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Đến ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('to')" onchange="renderPaymentHistory()" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 pr-11 text-sm font-normal outline-none transition focus:border-[#8B1515] focus:bg-white focus:ring-2 focus:ring-red-100">
-              <button type="button" aria-label="Chọn ngày kết thúc" title="Chọn ngày kết thúc" onclick="openPaymentFilterDatePicker('to')" class="payment-filter-calendar-button">
-                <i class="ui-icon ui-icon--calendar fa-solid fa-calendar-days" aria-hidden="true"></i>
-              </button>
-              <input id="payment-filter-to-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('to')" class="payment-filter-native-date-picker">
-            </span>
-          </label>
-          <div class="grid grid-cols-2 items-end gap-2 sm:col-span-2 xl:col-span-1">
-            <button type="button" onclick="resetPaymentHistoryFilters()" class="min-h-10 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200">Xóa lọc</button>
-            <button type="button" onclick="exportPaymentHistoryExcel()" class="min-h-10 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800">📊 Xuất Excel</button>
+        <div id="payment-history-summary" class="payment-summary-grid">
+          <article class="payment-summary-card"><span>Giao dịch</span><strong id="payment-summary-records">0</strong><small>đang hiển thị</small></article>
+          <article class="payment-summary-card"><span>Học viên</span><strong id="payment-summary-students">0</strong><small>có thanh toán</small></article>
+          <article class="payment-summary-card"><span>Tháng ghi nhận</span><strong id="payment-summary-months">0</strong><small>tháng đã đóng</small></article>
+        </div>
+        <div class="payment-history-filters">
+          <div class="payment-filter-heading">
+            <div><span class="payment-filter-kicker">Bộ lọc</span><h3>Tìm giao dịch thanh toán</h3></div>
+            <button type="button" onclick="resetPaymentHistoryFilters()" class="payment-clear-button">Xóa lọc</button>
+          </div>
+          <div class="payment-filter-grid">
+            <label class="payment-filter-field payment-filter-field--student">Tìm học viên
+              <input id="payment-filter-student" type="search" oninput="renderPaymentHistory()" placeholder="Nhập tên hoặc mã học viên..." class="payment-filter-input">
+            </label>
+            <label class="payment-filter-field">Trợ giảng phân công
+              <select id="payment-filter-assistant" onchange="renderPaymentHistory()" class="payment-filter-input">
+                <option value="">Tất cả trợ giảng</option>
+              </select>
+            </label>
+            <label class="payment-filter-field">Từ ngày
+              <span class="payment-filter-date-control">
+                <input id="payment-filter-from" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Từ ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('from')" onchange="renderPaymentHistory()" class="payment-filter-input">
+                <button type="button" aria-label="Chọn ngày bắt đầu" title="Chọn ngày bắt đầu" onclick="openPaymentFilterDatePicker('from')" class="payment-filter-calendar-button"><i class="ui-icon ui-icon--calendar fa-solid fa-calendar-days" aria-hidden="true"></i></button>
+                <input id="payment-filter-from-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('from')" class="payment-filter-native-date-picker">
+              </span>
+            </label>
+            <label class="payment-filter-field">Đến ngày
+              <span class="payment-filter-date-control">
+                <input id="payment-filter-to" type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" aria-label="Đến ngày, định dạng ngày/tháng/năm" oninput="syncPaymentFilterDatePicker('to')" onchange="renderPaymentHistory()" class="payment-filter-input">
+                <button type="button" aria-label="Chọn ngày kết thúc" title="Chọn ngày kết thúc" onclick="openPaymentFilterDatePicker('to')" class="payment-filter-calendar-button"><i class="ui-icon ui-icon--calendar fa-solid fa-calendar-days" aria-hidden="true"></i></button>
+                <input id="payment-filter-to-picker" type="date" aria-hidden="true" tabindex="-1" onchange="setPaymentFilterDateFromPicker('to')" class="payment-filter-native-date-picker">
+              </span>
+            </label>
+            <button type="button" onclick="exportPaymentHistoryExcel()" class="payment-export-button">📊 Xuất Excel</button>
           </div>
         </div>
         <p id="payment-history-status" class="sr-only" role="status" aria-live="polite"></p>
