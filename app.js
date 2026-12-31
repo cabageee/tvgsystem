@@ -1319,15 +1319,18 @@
         throw new Error('Ảnh không được vượt quá 5 MB.');
       }
 
-      const useMultipartPair = Boolean(
+      let useMultipartPair = Boolean(
         thumbnailFile && typeof DataTransfer === 'function' && !forceBase64
       );
-      const dataUrl = useMultipartPair ? '' : await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
-        reader.readAsDataURL(uploadFile);
-      });
+      let dataUrl = '';
+      if (!useMultipartPair) {
+        dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+          reader.readAsDataURL(uploadFile);
+        });
+      }
       let thumbnailDataUrl = '';
       if (thumbnailFile && !useMultipartPair) {
         thumbnailDataUrl = await new Promise((resolve, reject) => {
@@ -1350,6 +1353,42 @@
       form.target = frameName;
       form.hidden = true;
       if (useMultipartPair) form.enctype = 'multipart/form-data';
+      let originalInput = null;
+      let thumbnailInput = null;
+      if (useMultipartPair) {
+        try {
+          const originalTransfer = new DataTransfer();
+          originalTransfer.items.add(uploadFile);
+          originalInput = document.createElement('input');
+          originalInput.type = 'file';
+          originalInput.name = 'originalFile';
+          originalInput.files = originalTransfer.files;
+
+          const thumbnailTransfer = new DataTransfer();
+          thumbnailTransfer.items.add(thumbnailFile);
+          thumbnailInput = document.createElement('input');
+          thumbnailInput.type = 'file';
+          thumbnailInput.name = 'thumbnailFile';
+          thumbnailInput.files = thumbnailTransfer.files;
+        } catch (_mobileDataTransferError) {
+          useMultipartPair = false;
+          form.removeAttribute('enctype');
+          originalInput = null;
+          thumbnailInput = null;
+          dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+            reader.readAsDataURL(uploadFile);
+          });
+          thumbnailDataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Không đọc được ảnh xem trước.'));
+            reader.readAsDataURL(thumbnailFile);
+          });
+        }
+      }
       const fields = {
         requestId,
         token: sessionStorage.getItem('TV_GLOBAL_TRACKER_TOKEN') || '',
@@ -1372,20 +1411,7 @@
         form.appendChild(field);
       });
       if (useMultipartPair) {
-        const originalTransfer = new DataTransfer();
-        originalTransfer.items.add(uploadFile);
-        const originalInput = document.createElement('input');
-        originalInput.type = 'file';
-        originalInput.name = 'originalFile';
-        originalInput.files = originalTransfer.files;
         form.appendChild(originalInput);
-
-        const thumbnailTransfer = new DataTransfer();
-        thumbnailTransfer.items.add(thumbnailFile);
-        const thumbnailInput = document.createElement('input');
-        thumbnailInput.type = 'file';
-        thumbnailInput.name = 'thumbnailFile';
-        thumbnailInput.files = thumbnailTransfer.files;
         form.appendChild(thumbnailInput);
       }
 
