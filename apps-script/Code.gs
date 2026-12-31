@@ -1510,6 +1510,9 @@ function dispatchApiAction_(payload, actor) {
     case 'addLegacyPayment':
       return addLegacyPayment_(payload.studentId, payload.payment, actor || trackerActor_(payload.token));
 
+    case 'updatePaymentDate':
+      return updatePaymentDate_(actor || trackerActor_(payload.token), payload.rowNumber, payload.paidAt);
+
     case 'getNextStudentId':
       return {
         status: 'success',
@@ -5268,11 +5271,12 @@ function getPayments_(actor) {
     : sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS_.length).getValues();
   const payments = [];
 
-  values.forEach(row => {
+  values.forEach((row, index) => {
     const studentId = String(row[1] || '').trim();
     const student = studentsById.get(studentId);
     if (!student) return;
     payments.push({
+      rowNumber: index + 2,
       paidAt: paymentDateIso_(row[0]),
       studentId,
       studentName: String(row[2] || student.name),
@@ -5288,6 +5292,31 @@ function getPayments_(actor) {
     });
   });
   return { status: 'success', students, payments };
+}
+
+function updatePaymentDate_(actor, rowNumber, paidAt) {
+  if (!actor || !['director', 'manager'].includes(actor.role)) {
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh ngày thanh toán.');
+  }
+  const targetRow = Number(rowNumber);
+  const dateMatch = String(paidAt || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!Number.isInteger(targetRow) || targetRow < 2 || !dateMatch) {
+    throw new Error('Thông tin ngày thanh toán không hợp lệ.');
+  }
+  const dateParts = dateMatch.slice(1).map(Number);
+  const targetDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
+  if (targetDate.getFullYear() !== dateParts[0]
+    || targetDate.getMonth() !== dateParts[1] - 1
+    || targetDate.getDate() !== dateParts[2]) {
+    throw new Error('Ngày thanh toán không hợp lệ.');
+  }
+  const sheet = requireSheet_(TAB.PAYMENTS);
+  if (targetRow > sheet.getLastRow()) {
+    throw new Error('Không tìm thấy giao dịch thanh toán.');
+  }
+  sheet.getRange(targetRow, 1).setValue(targetDate);
+  sheet.getRange(targetRow, 1).setNumberFormat('dd/MM');
+  return { status: 'success', message: 'Đã cập nhật ngày thanh toán.' };
 }
 
 function getPaymentReceipt_(actor, studentId, receiptUrl, imageType) {

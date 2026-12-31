@@ -3945,7 +3945,7 @@ X.B(E,Y);return E}return J}())
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
-          return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem chi tiết thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xem chi tiết ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
+          return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem chi tiết thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}. Nhấp đúp để chỉnh ngày." title="Nhấp một lần để xem chi tiết, nhấp đúp để chỉnh ngày" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
         }).join(' ');
         const renderDesktopRow = student => {
           const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
@@ -4000,9 +4000,77 @@ X.B(E,Y);return E}return J}())
           </section>`;
       }).join('');
       body.querySelectorAll('[data-payment-detail]').forEach(button => {
-        button.addEventListener('click', () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)));
+        let detailTimer = null;
+        button.addEventListener('click', () => {
+          clearTimeout(detailTimer);
+          detailTimer = setTimeout(
+            () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)),
+            240
+          );
+        });
+        button.addEventListener('dblclick', () => {
+          clearTimeout(detailTimer);
+          beginPaymentDateEdit(button, Number(button.dataset.paymentDetail));
+        });
       });
       if (status) status.textContent = '';
+    }
+
+    function beginPaymentDateEdit(button, index) {
+      const payment = paymentHistoryData[index];
+      if (!payment || !['director', 'manager'].includes(currentUserRole)) {
+        if (payment) showToast('Chỉ Giám đốc hoặc Quản lý được chỉnh ngày thanh toán.', 'error');
+        return;
+      }
+      const input = document.createElement('input');
+      input.type = 'date';
+      input.value = String(payment.paidAt || '');
+      input.className = 'payment-history-date-edit min-h-10 w-full rounded-lg border-2 border-amber-400 bg-white px-2 py-1 text-center font-mono text-xs font-bold text-slate-800 outline-none focus:border-amber-600';
+      input.setAttribute('aria-label', `Chỉnh ngày thanh toán ${payment.studentName || ''}`);
+      button.replaceWith(input);
+      input.focus();
+      input.select();
+
+      let finished = false;
+      const cancelEdit = () => {
+        if (finished) return;
+        finished = true;
+        renderPaymentHistory();
+      };
+      const saveEdit = async () => {
+        if (finished) return;
+        finished = true;
+        const paidAt = String(input.value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) {
+          showToast('Ngày thanh toán không hợp lệ.', 'error');
+          renderPaymentHistory();
+          return;
+        }
+        input.disabled = true;
+        try {
+          const result = await apiCall('updatePaymentDate', {
+            rowNumber: payment.rowNumber,
+            paidAt
+          });
+          if (result?.status !== 'success') throw new Error(result?.message || 'Không lưu được ngày thanh toán.');
+          payment.paidAt = paidAt;
+          renderPaymentHistory();
+          showToast(result.message || 'Đã cập nhật ngày thanh toán.', 'success');
+        } catch (error) {
+          showToast(`Không lưu được ngày thanh toán: ${error.message}`, 'error');
+          renderPaymentHistory();
+        }
+      };
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          void saveEdit();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelEdit();
+        }
+      });
+      input.addEventListener('blur', () => void saveEdit());
     }
 
     async function loadPaymentHistory(showMessage = false) {
