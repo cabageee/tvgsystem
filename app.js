@@ -2551,7 +2551,7 @@
     function getPaymentCoverageMonths(periodStart, monthCount) {
       const match = String(periodStart || '').match(/^(\d{4})-(\d{2})$/);
       const count = Number(monthCount);
-      if (!match || ![1, 3].includes(count)) return [];
+      if (!match || ![1, 3, 12, 24, 36].includes(count)) return [];
       const year = Number(match[1]);
       const month = Number(match[2]);
       if (month < 1 || month > 12) return [];
@@ -2667,7 +2667,10 @@
         : String(students[0]?.id || '');
     }
 
+    let legacyPaymentEditRowNumber = 0;
+
     function showLegacyPaymentImport() {
+      const options = arguments[0] || {};
       if (!['director', 'manager'].includes(currentUserRole)) {
         showToast('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.', 'error');
         return;
@@ -2686,6 +2689,8 @@
       const note = document.getElementById('legacy-payment-note');
       const error = document.getElementById('legacy-payment-error');
       const today = getLocalDateInputValue();
+      const fixedStudentId = String(options.studentId || '');
+      const fixedStudent = paymentStudentsData.find(student => String(student.id || '') === fixedStudentId);
       const assistants = [...new Set(paymentStudentsData.flatMap(student =>
         normalizeAssistants(student.assistants)
       ))].sort((left, right) => left.localeCompare(right, 'vi'));
@@ -2700,8 +2705,14 @@
       assistantFilter.value = '';
       studentSelect.innerHTML = '';
       updateLegacyPaymentStudentOptions();
+      assistantFilter.parentElement.classList.toggle('hidden', Boolean(fixedStudent));
+      studentSelect.disabled = Boolean(fixedStudent);
+      if (fixedStudent) {
+        studentSelect.innerHTML = `<option value="${escapeHtml(fixedStudentId)}">${escapeHtml(fixedStudent.name || 'Chưa có tên')} · ${escapeHtml(fixedStudentId)}</option>`;
+        studentSelect.value = fixedStudentId;
+      }
       paidAt.value = today;
-      periodStart.value = today.slice(0, 7);
+      periodStart.value = String(options.periodStart || today.slice(0, 7));
       monthCount.value = '1';
       method.value = '';
       note.value = '';
@@ -2709,6 +2720,50 @@
       error.classList.add('hidden');
       document.getElementById('legacy-payment-submit').disabled = false;
       document.getElementById('legacy-payment-submit').textContent = 'Lưu lịch sử';
+      document.getElementById('legacy-payment-title').textContent = 'Nhập lịch sử thanh toán cũ';
+      legacyPaymentEditRowNumber = 0;
+      periodStart.dispatchEvent(new Event('change'));
+      modal.classList.remove('hidden');
+    }
+
+    function showLegacyPaymentEdit(index) {
+      if (!['director', 'manager'].includes(currentUserRole)) {
+        showToast('Chỉ Giám đốc hoặc Quản lý được chỉnh sửa thanh toán.', 'error');
+        return;
+      }
+      const payment = paymentHistoryData[index];
+      if (!payment) return;
+      const modal = ensureLegacyPaymentModal();
+      const fixedStudent = paymentStudentsData.find(student => String(student.id || '') === String(payment.studentId || ''));
+      const studentSelect = document.getElementById('legacy-payment-student');
+      const assistantFilter = document.getElementById('legacy-payment-assistant-filter');
+      const paidAt = document.getElementById('legacy-payment-date');
+      const periodStart = document.getElementById('legacy-payment-period-start');
+      const monthCount = document.getElementById('legacy-payment-month-count');
+      const method = document.getElementById('legacy-payment-method');
+      const note = document.getElementById('legacy-payment-note');
+      const error = document.getElementById('legacy-payment-error');
+      assistantFilter.parentElement.classList.add('hidden');
+      studentSelect.disabled = true;
+      studentSelect.innerHTML = `<option value="${escapeHtml(String(payment.studentId || ''))}">${escapeHtml(payment.studentName || fixedStudent?.name || 'Chưa có tên')} · ${escapeHtml(String(payment.studentId || ''))}</option>`;
+      studentSelect.value = String(payment.studentId || '');
+      paidAt.value = String(payment.paidAt || '');
+      periodStart.value = String(payment.coveredMonths?.[0] || String(payment.paidAt || '').slice(0, 7));
+      const existingCount = Number(payment.coveredMonths?.length || 1);
+      [12, 24, 36].forEach(count => {
+        if (![...monthCount.options].some(option => Number(option.value) === count)) {
+          monthCount.add(new Option(`${count} tháng`, String(count)));
+        }
+      });
+      monthCount.value = String(existingCount);
+      method.value = String(payment.paymentMethod || '');
+      note.value = String(payment.note || '');
+      error.textContent = '';
+      error.classList.add('hidden');
+      document.getElementById('legacy-payment-title').textContent = 'Chỉnh sửa thanh toán';
+      document.getElementById('legacy-payment-submit').disabled = false;
+      document.getElementById('legacy-payment-submit').textContent = 'Lưu thay đổi';
+      legacyPaymentEditRowNumber = Number(payment.rowNumber || 0);
       periodStart.dispatchEvent(new Event('change'));
       modal.classList.remove('hidden');
     }
@@ -2730,16 +2785,16 @@
       error.textContent = '';
       error.classList.add('hidden');
       try {
-        const result = await apiCall('addLegacyPayment', {
-          studentId,
-          payment: {
-            paidAt,
-            periodStart,
-            monthCount,
-            paymentMethod: String(document.getElementById('legacy-payment-method')?.value || ''),
-            note: String(document.getElementById('legacy-payment-note')?.value || '').trim()
-          }
-        });
+        const payment = {
+          paidAt,
+          periodStart,
+          monthCount,
+          paymentMethod: String(document.getElementById('legacy-payment-method')?.value || ''),
+          note: String(document.getElementById('legacy-payment-note')?.value || '').trim()
+        };
+        const result = legacyPaymentEditRowNumber
+          ? await apiCall('updateLegacyPayment', { rowNumber: legacyPaymentEditRowNumber, studentId, payment })
+          : await apiCall('addLegacyPayment', { studentId, payment });
         if (result?.status !== 'success') throw new Error(result?.message || 'Không lưu được lịch sử thanh toán.');
         closeModal('modal-legacy-payment');
         await loadPaymentHistory();
@@ -2782,13 +2837,17 @@
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
-          return `<button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem chi tiết thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}. Nhấp đúp để chỉnh ngày." title="Nhấp một lần để xem chi tiết, nhấp đúp để chỉnh ngày" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
+          return `<button type="button" data-payment-detail="${paymentIndex}" data-payment-edit="${paymentIndex}" aria-label="Chỉnh sửa thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa thanh toán ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
         }).join(' ');
         const renderDesktopRow = student => {
           const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
             const monthPayments = getPaymentsForStudentMonth(result.payments, student.id, year, monthIndex + 1);
             const paymentButtons = paymentDateButtons(student, monthPayments);
-            return `<td class="border-r border-slate-100 p-2 text-center"><div class="flex min-h-10 flex-wrap items-center justify-center gap-1">${paymentButtons}</div></td>`;
+            const cellEditIndex = monthPayments.length ? paymentHistoryData.indexOf(monthPayments[0]) : -1;
+            const cellData = cellEditIndex >= 0
+              ? `data-payment-edit="${cellEditIndex}"`
+              : `data-payment-empty="${escapeHtml(student.id)}|${year}-${String(monthIndex + 1).padStart(2, '0')}"`;
+            return `<td ${cellData} class="cursor-pointer border-r border-slate-100 p-2 text-center hover:bg-emerald-50/60"><div class="flex min-h-10 flex-wrap items-center justify-center gap-1">${paymentButtons}</div></td>`;
           }).join('');
           return `<tr class="transition-colors hover:bg-emerald-50/40">
             <td class="sticky left-0 z-10 min-w-52 border-r border-slate-200 bg-white px-4 py-3 font-bold text-slate-800">${escapeHtml(student.name || 'Chưa có tên')}</td>
@@ -2799,7 +2858,11 @@
           const monthCards = Array.from({ length: 12 }, (_value, monthIndex) => {
             const monthPayments = getPaymentsForStudentMonth(result.payments, student.id, year, monthIndex + 1);
             const paymentButtons = paymentDateButtons(student, monthPayments, true);
-            return `<div class="payment-history-mobile-month ${monthPayments.length ? 'is-paid' : ''}">
+            const cellEditIndex = monthPayments.length ? paymentHistoryData.indexOf(monthPayments[0]) : -1;
+            const cellData = cellEditIndex >= 0
+              ? `data-payment-edit="${cellEditIndex}"`
+              : `data-payment-empty="${escapeHtml(student.id)}|${year}-${String(monthIndex + 1).padStart(2, '0')}"`;
+            return `<div ${cellData} class="payment-history-mobile-month ${monthPayments.length ? 'is-paid' : ''}">
               <span class="payment-history-mobile-month-label">Tháng ${monthIndex + 1}</span>
               <div class="payment-history-mobile-month-dates">${paymentButtons}</div>
             </div>`;
@@ -2836,18 +2899,17 @@
             </div>
           </section>`;
       }).join('');
-      body.querySelectorAll('[data-payment-detail]').forEach(button => {
-        let detailTimer = null;
-        button.addEventListener('click', () => {
-          clearTimeout(detailTimer);
-          detailTimer = setTimeout(
-            () => openPaymentHistoryDetails(Number(button.dataset.paymentDetail)),
-            240
-          );
+      body.querySelectorAll('[data-payment-edit]').forEach(element => {
+        element.addEventListener('click', event => {
+          if (element.tagName === 'BUTTON') event.stopPropagation();
+          showLegacyPaymentEdit(Number(element.dataset.paymentEdit));
         });
-        button.addEventListener('dblclick', () => {
-          clearTimeout(detailTimer);
-          beginPaymentDateEdit(button, Number(button.dataset.paymentDetail));
+      });
+      body.querySelectorAll('[data-payment-empty]').forEach(cell => {
+        cell.addEventListener('click', event => {
+          if (event.target.closest('[data-payment-edit]')) return;
+          const [studentId, periodStart] = String(cell.dataset.paymentEmpty || '').split('|');
+          showLegacyPaymentImport({ studentId, periodStart });
         });
       });
       if (status) status.textContent = '';
