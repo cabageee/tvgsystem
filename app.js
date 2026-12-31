@@ -2845,7 +2845,10 @@
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
-          return `<button type="button" data-payment-detail="${paymentIndex}" data-payment-edit="${paymentIndex}" aria-label="Chỉnh sửa thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa thanh toán ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>`;
+          return `<div class="payment-history-date-wrap relative inline-flex ${mobile ? 'w-full' : ''}">
+            <button type="button" data-payment-detail="${paymentIndex}" data-payment-edit="${paymentIndex}" aria-label="Chỉnh sửa thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa thanh toán ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 pr-7 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>
+            <button type="button" data-payment-delete="${paymentIndex}" aria-label="Xóa giao dịch thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xóa giao dịch thanh toán" class="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-base font-black text-red-600 hover:bg-red-100 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-700">×</button>
+          </div>`;
         }).join(' ');
         const renderDesktopRow = student => {
           const monthCells = Array.from({ length: 12 }, (_value, monthIndex) => {
@@ -2912,6 +2915,12 @@
           if (element.tagName === 'BUTTON') event.stopPropagation();
           showLegacyPaymentEdit(Number(element.dataset.paymentEdit));
         });
+        body.querySelectorAll('[data-payment-delete]').forEach(button => {
+          button.addEventListener('click', event => {
+            event.stopPropagation();
+            showDeletePaymentConfirmation(Number(button.dataset.paymentDelete));
+          });
+        });
       });
       body.querySelectorAll('[data-payment-empty]').forEach(cell => {
         cell.addEventListener('click', event => {
@@ -2921,6 +2930,81 @@
         });
       });
       if (status) status.textContent = '';
+    }
+
+    function ensureDeletePaymentModal() {
+      let modal = document.getElementById('modal-delete-payment');
+      if (modal) return modal;
+      modal = document.createElement('div');
+      modal.id = 'modal-delete-payment';
+      modal.className = 'hidden fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/80 p-3 backdrop-blur-sm';
+      modal.innerHTML = `
+        <section role="dialog" aria-modal="true" aria-labelledby="delete-payment-title" class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div class="flex items-start justify-between gap-3 bg-red-800 p-4 text-white">
+            <div>
+              <h3 id="delete-payment-title" class="text-sm font-extrabold uppercase">Xóa giao dịch thanh toán</h3>
+              <p id="delete-payment-summary" class="mt-1 text-xs text-red-100"></p>
+            </div>
+            <button type="button" onclick="closeModal('modal-delete-payment')" aria-label="Đóng" class="px-1 text-2xl leading-none text-white/80 hover:text-white">&times;</button>
+          </div>
+          <div class="space-y-3 p-4">
+            <p class="text-xs leading-relaxed text-slate-600">Giao dịch sẽ bị xóa khỏi lịch sử và ảnh biên nhận/ảnh xem trước sẽ được đưa vào thùng rác nếu có.</p>
+            <p class="text-xs leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Điểm danh/buổi học không được tự hoàn tác. Nếu chọn tự hoàn tác, bạn phải sửa thủ công sau khi xóa.</p>
+            <div class="grid gap-2">
+              <button id="delete-payment-history-only" type="button" class="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50">Chỉ xóa giao dịch khỏi lịch sử</button>
+              <button id="delete-payment-manual-revert" type="button" class="rounded-xl bg-red-700 px-4 py-3 text-xs font-bold text-white hover:bg-red-800">Xóa rồi tôi tự hoàn tác điểm danh/buổi học</button>
+              <button type="button" onclick="closeModal('modal-delete-payment')" class="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-500 hover:bg-slate-50">Hủy</button>
+            </div>
+          </div>
+        </section>`;
+      document.body.appendChild(modal);
+      return modal;
+    }
+
+    function showDeletePaymentConfirmation(index) {
+      if (!['director', 'manager'].includes(currentUserRole)) {
+        showToast('Chỉ Giám đốc hoặc Quản lý được xóa thanh toán.', 'error');
+        return;
+      }
+      const payment = paymentHistoryData[index];
+      if (!payment) return;
+      const modal = ensureDeletePaymentModal();
+      document.getElementById('delete-payment-summary').textContent =
+        `${payment.studentName || payment.studentId || 'Học viên'} · ${paymentDisplayDate(payment.paidAt)}`;
+      const runDelete = manualRevert => deletePaymentRecord(payment, manualRevert);
+      document.getElementById('delete-payment-history-only').onclick = () => void runDelete(false);
+      document.getElementById('delete-payment-manual-revert').onclick = () => void runDelete(true);
+      modal.classList.remove('hidden');
+    }
+
+    async function deletePaymentRecord(payment, manualRevert) {
+      const historyButton = document.getElementById('delete-payment-history-only');
+      const manualButton = document.getElementById('delete-payment-manual-revert');
+      historyButton.disabled = true;
+      manualButton.disabled = true;
+      historyButton.textContent = 'Đang xóa...';
+      manualButton.textContent = 'Đang xóa...';
+      try {
+        const result = await apiCall('deletePayment', {
+          rowNumber: payment.rowNumber,
+          studentId: payment.studentId
+        });
+        if (result?.status !== 'success') throw new Error(result?.message || 'Không xóa được giao dịch.');
+        closeModal('modal-delete-payment');
+        await loadPaymentHistory();
+        showToast(
+          manualRevert
+            ? 'Đã xóa giao dịch. Hãy tự hoàn tác điểm danh/buổi học thủ công.'
+            : (result.warning || 'Đã xóa giao dịch khỏi lịch sử.'),
+          manualRevert ? 'success' : (result.warning ? 'error' : 'success')
+        );
+      } catch (error) {
+        showToast(`Không xóa được giao dịch: ${error.message}`, 'error');
+        historyButton.disabled = false;
+        manualButton.disabled = false;
+        historyButton.textContent = 'Chỉ xóa giao dịch khỏi lịch sử';
+        manualButton.textContent = 'Xóa rồi tôi tự hoàn tác điểm danh/buổi học';
+      }
     }
 
     function beginPaymentDateEdit(button, index) {
