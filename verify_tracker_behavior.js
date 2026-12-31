@@ -2531,8 +2531,9 @@ assert(trackerPage.includes('id="tracker-loading"')
   && trackerPage.includes('id="tracker-sync-status"')
   && trackerPage.includes('id="tracker-manual-refresh"'),
   'Tracker must expose loading, synchronization and manual refresh states.');
-assert(trackerPage.includes('const TRACKER_REFRESH_INTERVAL_MS = 30000;'),
-  'Tracker background refresh must use the optimized 30-second interval.');
+assert(trackerPage.includes('const TRACKER_REFRESH_INTERVAL_MS = 60000;')
+  && trackerPage.includes('const remainingMs = TRACKER_REFRESH_INTERVAL_MS - (Date.now() - lastTrackerRefreshAt);'),
+  'Tracker background refresh must use a 60-second interval and only resume immediately when stale.');
 assert(trackerPage.includes("&& !['teacher', 'manager'].includes(globalRole)"),
   'Manager sessions must be allowed through the local role gate for the manager Tracker.');
 assert(trackerPage.includes("role === 'manager' && task.status === 'IN_PROGRESS' && !personal")

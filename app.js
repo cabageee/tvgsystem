@@ -1024,7 +1024,7 @@
       }
     }
 
-    function refreshDataAfterMutation() {
+    function refreshDataAfterMutation(delayMs = 0) {
       dataRefreshVersion++;
       if (dataRefreshTimer) clearTimeout(dataRefreshTimer);
       const cooldown = Math.max(
@@ -1046,7 +1046,7 @@
             showToast(`Đã lưu thao tác nhưng không thể tải lại dữ liệu: ${error.message}`, 'error');
           }
         }
-      }, Math.max(DATA_REFRESH_DEBOUNCE_MS, cooldown));
+      }, Math.max(delayMs, DATA_REFRESH_DEBOUNCE_MS, cooldown));
     }
 
     function fetchAvatarUploadStatus(requestId) {
@@ -2397,7 +2397,7 @@
         recalculateCompletedSessions();
         closeModal('modal-payment');
         refreshActiveStudentView();
-        void refreshDataAfterMutation();
+        refreshDataAfterMutation(30000);
         showToast(`Đã thanh toán cho ${student.name}`);
       } catch (error) {
         confirmButton.disabled = false;
@@ -3994,12 +3994,12 @@
           student.feeStatus = result.feeStatus;
           refreshActiveStudentView();
         }
-        void fetchScheduleData(true).then(() => {
-          if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
+        if (document.body.dataset.appPage === 'page-director-weekly-schedule') {
+          void fetchScheduleData(true).then(() => {
             renderDirectorWeeklySchedule();
-          }
-        }).catch(() => {});
-        refreshDataAfterMutation();
+          }).catch(() => {});
+        }
+        refreshDataAfterMutation(30000);
         showToast(`Đã lưu Buổi ${sessionIdx + 1} cho ${student.name}`);
         return true;
       } catch (error) {
@@ -4297,7 +4297,7 @@
             <td class="p-2 sticky-col-2 border-r border-slate-200">
               <div class="flex items-center gap-2">
                 <button type="button" onclick="openDirectAvatarOptions(${globalIdx})" aria-label="Tùy chọn ảnh đại diện ${escapeHtml(s.name)}" title="Tùy chọn ảnh đại diện" class="student-avatar-trigger shrink-0">
-                  <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow-sm">
+                  <img src="${getAvatarDisplayUrl(s.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow-sm">
                 </button>
                 <div class="truncate">
                   <div class="font-bold text-slate-800 text-xs truncate" title="${s.name}">${s.name}</div>
@@ -4374,7 +4374,7 @@
         <article class="master-mobile-student">
           <div class="master-mobile-student-heading">
             <button type="button" onclick="openDirectAvatarOptions(${globalIdx})" class="master-mobile-avatar" aria-label="Tùy chọn ảnh đại diện ${escapeHtml(student.name)}" title="Tùy chọn ảnh đại diện">
-              <img src="${getAvatarDisplayUrl(student.avatar)}" onerror="handleAvatarImageError(this)" alt="">
+              <img src="${getAvatarDisplayUrl(student.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="">
             </button>
             <div class="master-mobile-student-identity">
               <div class="master-mobile-student-name">${escapeHtml(student.name || 'Chưa có tên')}</div>
@@ -6013,7 +6013,7 @@
               <div class="flex items-center gap-2.5">
                 <div class="relative shrink-0">
                   <button type="button" onclick="openDirectAvatarOptions(${idx})" aria-label="Tùy chọn ảnh đại diện ${student.name}" title="Tùy chọn ảnh đại diện" class="student-avatar-trigger">
-                    <img src="${getAvatarDisplayUrl(student.avatar)}" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow-sm">
+                    <img src="${getAvatarDisplayUrl(student.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow-sm">
                   </button>
                 </div>
                 <div class="min-w-0">
@@ -6134,7 +6134,7 @@
             <div class="flex items-start justify-between gap-3 border-b pb-3">
               <div class="flex items-center gap-3">
                 <button type="button" onclick="openDirectAvatarOptions(${globalIdx})" aria-label="Tùy chọn ảnh đại diện ${escapeHtml(s.name)}" title="Tùy chọn ảnh đại diện" class="student-avatar-trigger shrink-0">
-                  <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300">
+                  <img src="${getAvatarDisplayUrl(s.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="" class="w-12 h-12 rounded-full object-cover border-2 border-amber-300">
                 </button>
                 <div>
                   <span class="text-[10px] font-mono font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">${s.id}</span>
@@ -6226,7 +6226,7 @@
             <div class="flex items-center justify-between border-b pb-3">
               <div class="flex items-center gap-3">
                 <button type="button" onclick="openDirectAvatarOptions(${globalIdx})" aria-label="Tùy chọn ảnh đại diện ${escapeHtml(s.name || '')}" title="Tùy chọn ảnh đại diện" class="student-avatar-trigger rounded-full">
-                  <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="" class="w-10 h-10 rounded-full object-cover border">
+                  <img src="${getAvatarDisplayUrl(s.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="" class="w-10 h-10 rounded-full object-cover border">
                 </button>
                 <div>
                   <h3 class="font-bold text-slate-800 text-sm">${s.name}</h3>
@@ -6466,7 +6466,7 @@
         return `
           <article class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <img src="${getAvatarDisplayUrl(student.avatar)}" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${student.name || 'học viên'}" class="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0">
+              <img src="${getAvatarDisplayUrl(student.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${student.name || 'học viên'}" class="w-12 h-12 rounded-full object-cover border border-slate-200 shrink-0">
               <div class="min-w-0 flex-1">
                 <h3 class="font-bold text-slate-800 truncate">${student.name || 'Chưa có tên'}</h3>
                 <p class="text-xs text-slate-500">${student.id || 'Chưa có mã'} · ${escapeHtml(getStudentClassLabel(student))}</p>
@@ -6549,7 +6549,7 @@
       container.innerHTML = attended.map(s => `
         <div class="bg-white p-4 rounded-2xl shadow-sm border border-emerald-200 flex items-center justify-between">
           <div class="flex items-center gap-3">
-            <img src="${getAvatarDisplayUrl(s.avatar)}" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${s.name}" class="w-10 h-10 rounded-full object-cover border">
+            <img src="${getAvatarDisplayUrl(s.avatar)}" loading="lazy" onerror="handleAvatarImageError(this)" alt="Ảnh đại diện ${s.name}" class="w-10 h-10 rounded-full object-cover border">
             <div>
               <h4 class="font-bold text-slate-800 text-sm">${s.name}</h4>
               <p class="text-[11px] text-slate-400">${s.id} - ${escapeHtml(getStudentClassLabel(s))}</p>

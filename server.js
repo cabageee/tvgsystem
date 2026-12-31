@@ -27,7 +27,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'success', service: 'tvg
 app.post('/api/google-script', async (req, res) => {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     let response;
     try {
       response = await fetch(GOOGLE_APPS_SCRIPT_URL, {
