@@ -4645,10 +4645,6 @@
       box-shadow: 0 12px 35px rgba(74, 43, 30, .08);
     }
     .payment-hero-brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
-    .payment-hero-logo {
-      width: 68px; height: 68px; object-fit: cover; border-radius: 18px;
-      border: 2px solid #e5a93c; background: #fff; box-shadow: 0 8px 22px rgba(74,43,30,.16);
-    }
     .payment-hero-eyebrow { margin: 0 0 4px; color: #9a5c1c; font-size: 10px; font-weight: 850; letter-spacing: .15em; text-transform: uppercase; }
     .payment-hero h2 { margin: 0; color: #30221e; font-size: clamp(24px, 3vw, 36px); line-height: 1.05; letter-spacing: -.04em; }
     .payment-hero-brand > div > p:last-child { margin: 7px 0 0; color: #75675f; font-size: 12px; line-height: 1.55; }
@@ -4660,15 +4656,6 @@
     .payment-action-button--ghost { border: 1px solid #ded4c9; color: #5f5048; background: rgba(255,255,255,.86); }
     .payment-action-button--ghost:hover { border-color: #b48a55; background: #fff; transform: translateY(-1px); }
     .payment-action-button--primary { border: 1px solid #8b1515; color: #fff; background: linear-gradient(135deg,#8b1515,#651018); box-shadow: 0 5px 14px rgba(139,21,21,.18); }
-    .payment-summary-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
-    .payment-summary-card {
-      display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 2px 12px;
-      padding: 15px 17px; border: 1px solid #e7e1da; border-radius: 16px; background: #fff;
-      box-shadow: 0 5px 18px rgba(73,48,36,.055);
-    }
-    .payment-summary-card span { color: #7a6c64; font-size: 10px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
-    .payment-summary-card strong { grid-row: 1 / span 2; grid-column: 2; color: #8b1515; font-size: 30px; line-height: 1; }
-    .payment-summary-card small { color: #9a8e87; font-size: 10px; }
     .payment-history-filters { padding: 18px; border: 1px solid #e6ded6; border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(73,48,36,.055); }
     .payment-filter-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
     .payment-filter-kicker { display:block; color:#9a5c1c; font-size:9px; font-weight:850; letter-spacing:.14em; text-transform:uppercase; }
@@ -4703,6 +4690,21 @@
     .payment-history-student-copy strong { overflow:hidden; color:#30221e; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
     .payment-history-student-copy span { color:#9a8e87; font-size:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
     .payment-history-date-wrap { vertical-align:middle; }
+    .payment-history-date-wrap [data-payment-delete] {
+      width: 24px !important;
+      height: 24px !important;
+      min-width: 24px !important;
+      min-height: 24px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 999px !important;
+      line-height: 1 !important;
+      box-shadow: none !important;
+    }
+    .payment-history-date-wrap [data-payment-delete]:hover {
+      filter: none !important;
+      box-shadow: none !important;
+    }
     .payment-history-month-cell { padding:8px; border-right:1px solid #ece6e1; text-align:center; transition:.16s ease; }
     .payment-history-month-cell:hover { background:#fdf8f2; }
     .payment-history-month-inner { display:flex; min-height:42px; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px; }
@@ -4718,10 +4720,7 @@
     @media (max-width: 1100px) { .payment-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .payment-export-button { width:100%; } }
     @media (max-width: 767px) {
       .payment-hero { align-items:flex-start; flex-direction:column; padding:18px; }
-      .payment-hero-logo { width:58px; height:58px; border-radius:15px; }
       .payment-hero-actions { width:100%; justify-content:flex-start; }
-      .payment-summary-grid { grid-template-columns:1fr; }
-      .payment-summary-card { padding:13px 15px; }
       .payment-filter-grid { grid-template-columns:1fr; }
       .payment-filter-field--student { grid-column:auto; }
     }
@@ -4832,13 +4831,24 @@
       font-weight: 700;
     }
     .payment-history-desktop .payment-history-date-button {
-      min-height: 34px;
+      min-height: 34px !important;
+      height: 34px;
       border: 1px solid #85c9ad !important;
       border-radius: 9px !important;
       color: #066749 !important;
       background: linear-gradient(180deg, #f6fffa, #e8f7ef) !important;
       box-shadow: 0 2px 5px rgba(5, 110, 75, .08);
       font-size: 10px;
+    }
+    .payment-history-desktop .payment-history-date-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 74px;
+      height: 34px;
+    }
+    .payment-history-desktop .payment-history-date-wrap [data-payment-delete] {
+      right: 4px;
     }
     .payment-history-desktop .payment-history-date-button:hover {
       border-color: #3aaa80 !important;

@@ -4004,21 +4004,12 @@ X.B(E,Y);return E}return J}())
           || getLocalDateInputValue();
         years.push(rangeDate.slice(0, 4));
       }
-      const summaryRecords = document.getElementById('payment-summary-records');
-      const summaryStudents = document.getElementById('payment-summary-students');
-      const summaryMonths = document.getElementById('payment-summary-months');
-      if (summaryRecords) summaryRecords.textContent = String(result.payments.length);
-      if (summaryStudents) summaryStudents.textContent = String(new Set(result.payments.map(payment => payment.studentId)).size);
-      if (summaryMonths) summaryMonths.textContent = String(new Set(result.payments.flatMap(payment =>
-        Array.isArray(payment.coveredMonths) ? payment.coveredMonths : []
-      )).size);
-
       body.innerHTML = years.map(year => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
           return `<div class="payment-history-date-wrap relative inline-flex ${mobile ? 'w-full' : ''}">
             <button type="button" data-payment-detail="${paymentIndex}" data-payment-edit="${paymentIndex}" aria-label="Chỉnh sửa thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa thanh toán ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 pr-7 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>
-            <button type="button" data-payment-delete="${paymentIndex}" aria-label="Xóa giao dịch thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xóa giao dịch thanh toán" class="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-base font-black text-red-600 hover:bg-red-100 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-700">×</button>
+            <button type="button" data-payment-delete="${paymentIndex}" aria-label="Xóa giao dịch thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xóa giao dịch thanh toán" class="absolute right-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full p-0 text-base font-black leading-none text-red-600 hover:bg-red-100 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-700">×</button>
           </div>`;
         }).join(' ');
         const renderDesktopRow = student => {
@@ -4119,24 +4110,45 @@ X.B(E,Y);return E}return J}())
       if (modal) return modal;
       modal = document.createElement('div');
       modal.id = 'modal-delete-payment';
-      modal.className = 'hidden fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/80 p-3 backdrop-blur-sm';
+      modal.className = 'hidden fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-3 backdrop-blur-md';
       modal.innerHTML = `
-        <section role="dialog" aria-modal="true" aria-labelledby="delete-payment-title" class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-          <div class="flex items-start justify-between gap-3 bg-red-800 p-4 text-white">
-            <div>
-              <h3 id="delete-payment-title" class="text-sm font-extrabold uppercase">Xóa giao dịch thanh toán</h3>
-              <p id="delete-payment-summary" class="mt-1 text-xs text-red-100"></p>
+        <section role="dialog" aria-modal="true" aria-labelledby="delete-payment-title" class="w-full max-w-lg overflow-hidden rounded-3xl border border-white/20 bg-white shadow-[0_24px_80px_rgba(15,23,42,.35)]">
+          <div class="relative overflow-hidden bg-gradient-to-br from-red-950 via-red-800 to-red-700 px-5 py-5 text-white">
+            <div class="absolute -right-8 -top-10 h-28 w-28 rounded-full border border-white/10 bg-white/5"></div>
+            <div class="relative flex items-start gap-4">
+              <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-xl shadow-inner">🗑️</div>
+              <div class="min-w-0 flex-1">
+                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-red-100/80">Xác nhận thao tác</p>
+                <h3 id="delete-payment-title" class="mt-1 text-base font-extrabold">Xóa giao dịch thanh toán</h3>
+                <p id="delete-payment-summary" class="mt-1.5 truncate text-xs text-red-100"></p>
+              </div>
+              <button type="button" onclick="closeModal('modal-delete-payment')" aria-label="Đóng" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-2xl leading-none text-white/70 hover:bg-white/10 hover:text-white">&times;</button>
             </div>
-            <button type="button" onclick="closeModal('modal-delete-payment')" aria-label="Đóng" class="px-1 text-2xl leading-none text-white/80 hover:text-white">&times;</button>
           </div>
-          <div class="space-y-3 p-4">
-            <p class="text-xs leading-relaxed text-slate-600">Giao dịch sẽ bị xóa khỏi lịch sử và ảnh biên nhận/ảnh xem trước sẽ được đưa vào thùng rác nếu có.</p>
-            <p class="text-xs leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">Điểm danh/buổi học không được tự hoàn tác. Nếu chọn tự hoàn tác, bạn phải sửa thủ công sau khi xóa.</p>
-            <div class="grid gap-2">
-              <button id="delete-payment-history-only" type="button" class="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50">Chỉ xóa giao dịch khỏi lịch sử</button>
-              <button id="delete-payment-manual-revert" type="button" class="rounded-xl bg-red-700 px-4 py-3 text-xs font-bold text-white hover:bg-red-800">Xóa rồi tôi tự hoàn tác điểm danh/buổi học</button>
-              <button type="button" onclick="closeModal('modal-delete-payment')" class="rounded-xl border border-slate-200 px-4 py-3 text-xs font-bold text-slate-500 hover:bg-slate-50">Hủy</button>
+          <div class="space-y-4 p-5">
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p class="text-xs leading-5 text-slate-600">Giao dịch sẽ bị xóa khỏi lịch sử thanh toán. Ảnh biên nhận hoặc ảnh xem trước, nếu có, sẽ được đưa vào thùng rác.</p>
             </div>
+            <div class="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+              <span class="mt-0.5 text-base" aria-hidden="true">⚠️</span>
+              <div>
+                <p class="text-xs font-extrabold">Điểm danh/buổi học không được tự hoàn tác</p>
+                <p class="mt-1 text-[11px] leading-4 text-amber-800">Sau khi xóa, bạn phải sửa điểm danh hoặc buổi học thủ công nếu cần hoàn tác.</p>
+              </div>
+            </div>
+            <div class="grid gap-3">
+              <div class="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+                <p class="text-xs font-extrabold text-slate-800">Chỉ xóa khỏi lịch sử</p>
+                <p class="mt-1 text-[11px] leading-4 text-slate-500">Giữ nguyên điểm danh và buổi học hiện tại.</p>
+                <button id="delete-payment-history-only" type="button" class="mt-3 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-700 hover:border-slate-400 hover:bg-slate-50">Chỉ xóa giao dịch khỏi lịch sử</button>
+              </div>
+              <div class="rounded-2xl border border-red-200 bg-red-50/70 p-3.5 shadow-sm">
+                <p class="text-xs font-extrabold text-red-900">Xóa và tự hoàn tác thủ công</p>
+                <p class="mt-1 text-[11px] leading-4 text-red-700">Xóa giao dịch rồi bạn tự sửa điểm danh/buổi học sau.</p>
+                <button id="delete-payment-manual-revert" type="button" class="mt-3 w-full rounded-xl bg-red-700 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-red-800">Xóa rồi tôi tự hoàn tác điểm danh/buổi học</button>
+              </div>
+            </div>
+            <button type="button" onclick="closeModal('modal-delete-payment')" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-500 hover:bg-slate-100">Hủy, giữ giao dịch</button>
           </div>
         </section>`;
       document.body.appendChild(modal);
