@@ -1598,6 +1598,7 @@ X.B(E,Y);return E}return J}())
     let activePaymentUploadSequence = 0;
     let paymentDetailsRequestSequence = 0;
     let paymentHistoryData = [], paymentStudentsData = [];
+    let selectedPaymentYear = '';
     const PAYMENT_RECEIPT_THUMBNAIL_CACHE_LIMIT = 24;
     const paymentReceiptThumbnailCache = new Map();
     const SCHEDULE_CACHE_STORAGE_KEY = 'TV_GLOBAL_SCHEDULE_CACHE';
@@ -3986,7 +3987,7 @@ X.B(E,Y);return E}return J}())
       }
     }
 
-    function renderPaymentHistory() {
+    function renderPaymentHistory(direction = 0) {
       const body = document.getElementById('payment-history-body');
       const status = document.getElementById('payment-history-status');
       if (!body) return;
@@ -4012,7 +4013,12 @@ X.B(E,Y);return E}return J}())
           || getLocalDateInputValue();
         years.push(rangeDate.slice(0, 4));
       }
-      body.innerHTML = years.map(year => {
+      if (!selectedPaymentYear || !years.includes(selectedPaymentYear)) {
+        selectedPaymentYear = years[0] || '';
+      }
+      const activeYear = selectedPaymentYear;
+      const activeYearIndex = years.indexOf(activeYear);
+      const renderYearCard = (year, animationDirection = 0) => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
           return `<div class="payment-history-date-wrap relative inline-flex ${mobile ? 'w-full' : ''}">
@@ -4064,8 +4070,11 @@ X.B(E,Y);return E}return J}())
           </article>`;
         };
         const emptyState = '<div class="flex flex-col items-center gap-2 px-4 py-10 text-center text-slate-500"><span aria-hidden="true" class="text-3xl">🔎</span><span class="font-bold text-slate-700">Không tìm thấy học viên phù hợp</span><span class="text-xs">Thử đổi từ khóa hoặc xóa bộ lọc để xem lại danh sách.</span></div>';
+        const animationClass = animationDirection > 0
+          ? 'payment-year-card--next'
+          : animationDirection < 0 ? 'payment-year-card--prev' : '';
         return `
-          <section class="payment-year-card" aria-label="Lịch sử học phí năm ${escapeHtml(year)}">
+          <section class="payment-year-card ${animationClass}" aria-label="Lịch sử học phí năm ${escapeHtml(year)}">
             <h3 class="payment-year-heading">
               <span aria-hidden="true" class="payment-year-icon">📅</span>
               <span><small>Năm học phí</small><strong>${escapeHtml(year)}</strong></span>
@@ -4090,7 +4099,20 @@ X.B(E,Y);return E}return J}())
               ${result.students.length ? result.students.map(renderMobileCard).join('') : emptyState}
             </div>
           </section>`;
-      }).join('');
+      };
+      const yearOptions = years.map(year =>
+        `<option value="${escapeHtml(year)}" ${year === activeYear ? 'selected' : ''}>${escapeHtml(year)}</option>`
+      ).join('');
+      const switcher = `
+        <div class="payment-year-switcher" aria-label="Chuyển năm học phí">
+          <button type="button" data-year-prev aria-label="Năm trước" title="Năm trước" ${activeYearIndex >= years.length - 1 ? 'disabled' : ''}>‹</button>
+          <div>
+            <span>Năm học phí</span>
+            <select data-year-select aria-label="Chọn năm học phí">${yearOptions}</select>
+          </div>
+          <button type="button" data-year-next aria-label="Năm sau" title="Năm sau" ${activeYearIndex <= 0 ? 'disabled' : ''}>›</button>
+        </div>`;
+      body.innerHTML = switcher + renderYearCard(activeYear, direction);
       body.querySelectorAll('[data-payment-edit]').forEach(element => {
         element.addEventListener('click', event => {
           if (element.tagName === 'BUTTON') event.stopPropagation();
@@ -4102,12 +4124,30 @@ X.B(E,Y);return E}return J}())
           event.stopPropagation();
           showDeletePaymentConfirmation(Number(button.dataset.paymentDelete));
         });
-        body.querySelectorAll('[data-payment-menu]').forEach(button => {
-          button.addEventListener('click', event => {
-            event.stopPropagation();
-            openPaymentActionMenu(Number(button.dataset.paymentMenu), button);
-          });
+      });
+      body.querySelectorAll('[data-payment-menu]').forEach(button => {
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          openPaymentActionMenu(Number(button.dataset.paymentMenu), button);
         });
+      });
+      const changeYear = (year, animationDirection) => {
+        if (!year || year === selectedPaymentYear || !years.includes(year)) return;
+        selectedPaymentYear = year;
+        renderPaymentHistory(animationDirection);
+      };
+      body.querySelector('[data-year-prev]')?.addEventListener('click', () => {
+        const nextYear = years[activeYearIndex + 1];
+        changeYear(nextYear, -1);
+      });
+      body.querySelector('[data-year-next]')?.addEventListener('click', () => {
+        const nextYear = years[activeYearIndex - 1];
+        changeYear(nextYear, 1);
+      });
+      body.querySelector('[data-year-select]')?.addEventListener('change', event => {
+        const nextYear = String(event.target.value || '');
+        const nextIndex = years.indexOf(nextYear);
+        changeYear(nextYear, nextIndex < activeYearIndex ? 1 : -1);
       });
       body.querySelectorAll('[data-payment-empty]').forEach(cell => {
         cell.addEventListener('click', event => {

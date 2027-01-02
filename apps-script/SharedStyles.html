@@ -4890,6 +4890,42 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     .payment-export-button { height:42px; padding:0 15px; border:1px solid #087a58; border-radius:11px; color:#fff; background:#087a58; font-size:11px; font-weight:850; cursor:pointer; }
     .payment-export-button:hover { background:#06694b; }
     .payment-year-card { overflow:hidden; border:1px solid #e3ddd7; border-radius:20px; background:#fff; box-shadow:0 10px 28px rgba(73,48,36,.065); }
+    .payment-year-switcher {
+      display:flex; align-items:center; justify-content:center; gap:10px;
+      width:max-content; max-width:100%; margin:0 auto 12px; padding:7px;
+      border:1px solid #e4ddd6; border-radius:16px; background:rgba(255,255,255,.92);
+      box-shadow:0 6px 18px rgba(73,48,36,.07);
+    }
+    .payment-year-switcher button {
+      display:inline-flex; width:38px; height:38px; min-height:38px !important;
+      align-items:center; justify-content:center; padding:0 !important;
+      border:1px solid #e2d8cf !important; border-radius:11px !important;
+      color:#8b1515 !important; background:#fff !important; font-size:24px !important;
+      line-height:1;
+    }
+    .payment-year-switcher button:disabled { opacity:.35; cursor:not-allowed; }
+    .payment-year-switcher > div {
+      display:grid; gap:1px; min-width:112px; text-align:center;
+    }
+    .payment-year-switcher > div span {
+      color:#9a5c1c; font-size:8px; font-weight:850; letter-spacing:.12em; text-transform:uppercase;
+    }
+    .payment-year-switcher select {
+      min-height:30px !important; height:30px; padding:0 28px 0 10px !important;
+      border:0 !important; border-radius:8px !important; color:#30221e !important;
+      background:#f7f3ef !important; font-size:15px !important; font-weight:900 !important;
+      text-align:center; cursor:pointer;
+    }
+    .payment-year-card--next { animation:paymentYearNext .28s ease-out both; }
+    .payment-year-card--prev { animation:paymentYearPrev .28s ease-out both; }
+    @keyframes paymentYearNext {
+      from { opacity:.35; transform:translateX(26px); }
+      to { opacity:1; transform:translateX(0); }
+    }
+    @keyframes paymentYearPrev {
+      from { opacity:.35; transform:translateX(-26px); }
+      to { opacity:1; transform:translateX(0); }
+    }
     .payment-year-heading { display:flex; align-items:center; gap:11px; margin:0; padding:14px 17px; border-bottom:1px solid #eadfd5; background:linear-gradient(90deg,#fff8ed,#fff 58%,#f8f2ec); }
     .payment-year-icon { display:inline-flex; width:38px; height:38px; align-items:center; justify-content:center; border-radius:12px; background:#fff; box-shadow:0 3px 10px rgba(74,43,30,.09); }
     .payment-year-heading > span:nth-child(2) { display:grid; gap:1px; }
