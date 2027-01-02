@@ -2833,7 +2833,7 @@
         if (status) status.textContent = result.error;
         return;
       }
-      const years = [...new Set(result.payments
+      const years = [...new Set(paymentHistoryData
         .flatMap(payment => {
           const coveredYears = (Array.isArray(payment.coveredMonths) ? payment.coveredMonths : [])
             .map(month => month.match(/^(\d{4})-\d{2}$/)?.[1])
