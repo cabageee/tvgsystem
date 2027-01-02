@@ -2866,7 +2866,7 @@
             const cellData = cellEditIndex >= 0
               ? `data-payment-edit="${cellEditIndex}"`
               : `data-payment-empty="${escapeHtml(student.id)}|${year}-${String(monthIndex + 1).padStart(2, '0')}"`;
-            return `<td ${cellData} class="payment-history-month-cell cursor-pointer"><div class="payment-history-month-inner">${paymentButtons}</div></td>`;
+            return `<td ${cellData} class="payment-history-month-cell ${monthPayments.length ? 'is-paid' : ''} cursor-pointer"><div class="payment-history-month-inner">${paymentButtons}</div></td>`;
           }).join('');
           const initials = String(student.name || 'H').trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join('').toUpperCase();
           return `<tr class="payment-history-row">
