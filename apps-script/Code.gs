@@ -868,7 +868,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'trackerRequestCompletion', 'trackerCompletePersonalTask', 'trackerReviewTask', 'trackerDeleteTask',
   'trackerClearArchivedMonth',
   'trackerSaveNote', 'trackerReportProgress', 'trackerSubmitSchedule',
-  'trackerReviewSchedule',     'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'updateLegacyPayment', 'deletePayment', 'deletePaymentDate', 'addLevel',
+  'trackerReviewSchedule', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel',
   'deleteLevel', 'changePassword', 'addStudent', 'updateAttendance',
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
@@ -877,7 +877,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'getSchedule', 'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
 const MASTER_DATA_MUTATION_ACTIONS_ = new Set([
-  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'updateLegacyPayment', 'deletePayment', 'deletePaymentDate', 'addLevel', 'deleteLevel',
+  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel', 'deleteLevel',
   'addStudent', 'updateAttendance', 'updateAssistants', 'update_assistants',
   'updateScheduleAttendance',
   'updateLevel', 'update_level', 'updateStudentInfo', 'moveToInactive',
@@ -1377,14 +1377,6 @@ function authorizeLegacyApiAction_(actor, action, payload) {
     if (trackerActorHasDirectorPermissions_(actor)) return;
     throw new Error('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.');
   }
-  if (action === 'updateLegacyPayment') {
-    if (trackerActorHasDirectorPermissions_(actor)) return;
-    throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh sửa lịch sử thanh toán.');
-  }
-  if (action === 'deletePayment' || action === 'deletePaymentDate') {
-    if (trackerActorHasDirectorPermissions_(actor)) return;
-    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
-  }
 
   if (action === 'updateStudentInfo' && actor.role === 'teacher') {
     const student = payload.student || {};
@@ -1517,15 +1509,14 @@ function dispatchApiAction_(payload, actor) {
 
     case 'addLegacyPayment':
       return addLegacyPayment_(payload.studentId, payload.payment, actor || trackerActor_(payload.token));
-
     case 'updateLegacyPayment':
       return updateLegacyPayment_(payload.rowNumber, payload.studentId, payload.payment, actor || trackerActor_(payload.token));
-
-    case 'deletePayment':
-      return deletePayment_(payload.rowNumber, payload.studentId, actor || trackerActor_(payload.token));
-
     case 'deletePaymentDate':
       return deletePaymentDate_(payload.studentId, payload.paidAt, actor || trackerActor_(payload.token));
+    case 'deletePayment':
+      return deletePayment_(payload.rowNumber, payload.studentId, actor || trackerActor_(payload.token));
+    case 'updatePaymentDate':
+      return updatePaymentDate_(payload.rowNumber, payload.paidAt, actor || trackerActor_(payload.token));
 
     case 'getNextStudentId':
       return {
@@ -5184,13 +5175,20 @@ function addLegacyPayment_(studentId, details, actor) {
 
   function updateLegacyPayment_(rowNumber, studentId, details, actor) {
     if (!trackerActorHasDirectorPermissions_(actor)) {
-      throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh sửa lịch sử thanh toán.');
+      throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh lịch sử thanh toán cũ.');
     }
-    const row = Number(rowNumber);
-    if (!Number.isInteger(row) || row < 2) throw new Error('Dòng thanh toán không hợp lệ.');
-    if (!details || typeof details !== 'object') throw new Error('Thiếu dữ liệu thanh toán.');
     const ownerId = String(studentId || '').trim();
-    if (!ownerId) throw new Error('Thiếu học viên.');
+    const row = Number(rowNumber);
+    if (!ownerId || !Number.isInteger(row) || row < 2 || !details || typeof details !== 'object') {
+      throw new Error('Thiếu thông tin lịch sử thanh toán cần chỉnh.');
+    }
+    const studentSheet = requireSheet_(TAB.STUDENTS);
+    const studentRow = findRowById(studentSheet, ownerId);
+    if (!studentRow) throw new Error('Không tìm thấy học viên đang theo học.');
+    const paymentSheet = requireSheet_(TAB.PAYMENTS);
+    if (row > paymentSheet.getLastRow()) throw new Error('Không tìm thấy dòng lịch sử thanh toán.');
+    const current = paymentSheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
+    if (String(current[1] || '').trim() !== ownerId) throw new Error('Dòng lịch sử không thuộc học viên này.');
 
     const paidAt = String(details.paidAt || '').trim();
     const dateMatch = paidAt.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -5202,7 +5200,6 @@ function addLegacyPayment_(studentId, details, actor) {
       || paidDate.getDate() !== dateParts[2]) {
       throw new Error('Ngày thanh toán không hợp lệ.');
     }
-
     const paymentMethod = String(details.paymentMethod || '').trim();
     if (paymentMethod && !['Tiền mặt', 'Chuyển khoản', 'Khác'].includes(paymentMethod)) {
       throw new Error('Hình thức thanh toán không hợp lệ.');
@@ -5210,26 +5207,89 @@ function addLegacyPayment_(studentId, details, actor) {
     const coveredMonths = paymentMonthRange_(details.periodStart, details.monthCount);
     const note = String(details.note || '').trim();
     if (note.length > 1000) throw new Error('Ghi chú không được vượt quá 1000 ký tự.');
-
-    const sheet = requireSheet_(TAB.PAYMENTS);
-    if (row > sheet.getLastRow()) throw new Error('Giao dịch thanh toán không còn tồn tại.');
-    const current = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
-    if (String(current[1] || '').trim() !== ownerId) {
-      throw new Error('Giao dịch không thuộc học viên này.');
-    }
-    sheet.getRange(row, 1).setValue(paidDate);
-    sheet.getRange(row, 7).setValue(paymentMethod);
-    sheet.getRange(row, 10).setValue(note);
-    sheet.getRange(row, 11).setValue(coveredMonths.join(','));
-    sheet.getRange(row, 12).setValue(true);
-    sheet.getRange(row, 1).setNumberFormat('dd/MM');
-    return {
-      status: 'success',
-      message: 'Đã cập nhật lịch sử thanh toán.',
-      coveredMonths
-    };
+    const studentValues = studentSheet.getRange(studentRow, 1, 1, studentSheet.getLastColumn()).getValues()[0];
+    const classTypeColumn = findStudentClassTypeColumn_(studentSheet, 14);
+    const classFields = getStudentClassFields_(
+      studentValues[4],
+      classTypeColumn ? studentValues[classTypeColumn - 1] : ''
+    );
+    const updated = current.slice();
+    updated[0] = paidDate;
+    updated[1] = ownerId;
+    updated[2] = String(studentValues[1] || '');
+    updated[3] = splitAssistants(studentValues[12] || '').join(', ');
+    updated[4] = classFields.level;
+    updated[5] = classFields.classType;
+    updated[6] = paymentMethod;
+    updated[8] = String(actor && actor.name || '');
+    updated[9] = note;
+    updated[10] = coveredMonths.join(',');
+    updated[11] = true;
+    paymentSheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).setValues([updated]);
+    paymentSheet.getRange(row, 1).setNumberFormat('dd/MM');
+    return { status: 'success', message: 'Đã cập nhật lịch sử thanh toán cũ.', coveredMonths };
   }
 
+  function deletePaymentDate_(studentId, paidAt, actor) {
+    if (!trackerActorHasDirectorPermissions_(actor)) {
+      throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
+    }
+    const ownerId = String(studentId || '').trim();
+    const date = String(paidAt || '').trim();
+    if (!ownerId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error('Thiếu học viên hoặc ngày thanh toán.');
+    }
+    const sheet = requireSheet_(TAB.PAYMENTS);
+    if (sheet.getLastRow() < 2) return { status: 'success', deletedCount: 0 };
+    const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS_.length).getValues();
+    const rows = [];
+    values.forEach((row, index) => {
+      if (String(row[1] || '').trim() === ownerId && paymentDateIso_(row[0]) === date) {
+        rows.push(index + 2);
+      }
+    });
+    rows.sort((a, b) => b - a).forEach(row => sheet.deleteRow(row));
+    return { status: 'success', deletedCount: rows.length };
+  }
+
+  function deletePayment_(rowNumber, studentId, actor) {
+    if (!trackerActorHasDirectorPermissions_(actor)) {
+      throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa giao dịch thanh toán.');
+    }
+    const ownerId = String(studentId || '').trim();
+    const row = Number(rowNumber);
+    if (!ownerId || !Number.isInteger(row) || row < 2) throw new Error('Thiếu dòng giao dịch cần xóa.');
+    const sheet = requireSheet_(TAB.PAYMENTS);
+    if (row > sheet.getLastRow()) throw new Error('Không tìm thấy giao dịch thanh toán.');
+    const values = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
+    if (String(values[1] || '').trim() !== ownerId) throw new Error('Giao dịch không thuộc học viên này.');
+    sheet.deleteRow(row);
+    return { status: 'success', message: 'Đã xóa giao dịch khỏi lịch sử.' };
+  }
+
+  function updatePaymentDate_(rowNumber, paidAt, actor) {
+    if (!trackerActorHasDirectorPermissions_(actor)) {
+      throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh ngày thanh toán.');
+    }
+    const row = Number(rowNumber);
+    const date = String(paidAt || '').trim();
+    if (!Number.isInteger(row) || row < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error('Thiếu dòng hoặc ngày thanh toán.');
+    }
+    const dateMatch = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const dateParts = dateMatch.slice(1).map(Number);
+    const paidDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
+    if (paidDate.getFullYear() !== dateParts[0]
+      || paidDate.getMonth() !== dateParts[1] - 1
+      || paidDate.getDate() !== dateParts[2]) {
+      throw new Error('Ngày thanh toán không hợp lệ.');
+    }
+    const sheet = requireSheet_(TAB.PAYMENTS);
+    if (row > sheet.getLastRow()) throw new Error('Không tìm thấy giao dịch thanh toán.');
+    sheet.getRange(row, 1).setValue(paidDate);
+    sheet.getRange(row, 1).setNumberFormat('dd/MM');
+    return { status: 'success', message: 'Đã cập nhật ngày thanh toán.' };
+  }
   const ownerId = String(studentId || '').trim();
   if (!ownerId || !details || typeof details !== 'object') {
     throw new Error('Thiếu thông tin học viên hoặc lịch sử thanh toán.');
@@ -5279,6 +5339,7 @@ function addLegacyPayment_(studentId, details, actor) {
     note,
     coveredMonths.join(','),
     true,
+    '',
     ''
   ]]);
   paymentSheet.getRange(row, 1).setNumberFormat('dd/MM');
@@ -5286,115 +5347,6 @@ function addLegacyPayment_(studentId, details, actor) {
     status: 'success',
     message: `Đã nhập lịch sử thanh toán cho ${coveredMonths.length} tháng.`,
     coveredMonths
-  };
-}
-
-function updateLegacyPayment_(rowNumber, studentId, details, actor) {
-  if (!trackerActorHasDirectorPermissions_(actor)) {
-    throw new Error('Chỉ Giám đốc hoặc Quản lý được chỉnh sửa lịch sử thanh toán.');
-  }
-  const row = Number(rowNumber);
-  if (!Number.isInteger(row) || row < 2) throw new Error('Dòng thanh toán không hợp lệ.');
-  if (!details || typeof details !== 'object') throw new Error('Thiếu dữ liệu thanh toán.');
-  const ownerId = String(studentId || '').trim();
-  if (!ownerId) throw new Error('Thiếu học viên.');
-
-  const paidAt = String(details.paidAt || '').trim();
-  const dateMatch = paidAt.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!dateMatch) throw new Error('Ngày thanh toán không hợp lệ.');
-  const dateParts = dateMatch.slice(1).map(Number);
-  const paidDate = new Date(dateParts[0], dateParts[1] - 1, dateParts[2]);
-  if (paidDate.getFullYear() !== dateParts[0]
-    || paidDate.getMonth() !== dateParts[1] - 1
-    || paidDate.getDate() !== dateParts[2]) {
-    throw new Error('Ngày thanh toán không hợp lệ.');
-  }
-
-  const paymentMethod = String(details.paymentMethod || '').trim();
-  if (paymentMethod && !['Tiền mặt', 'Chuyển khoản', 'Khác'].includes(paymentMethod)) {
-    throw new Error('Hình thức thanh toán không hợp lệ.');
-  }
-  const coveredMonths = paymentMonthRange_(details.periodStart, details.monthCount);
-  const note = String(details.note || '').trim();
-  if (note.length > 1000) throw new Error('Ghi chú không được vượt quá 1000 ký tự.');
-
-  const sheet = requireSheet_(TAB.PAYMENTS);
-  if (row > sheet.getLastRow()) throw new Error('Giao dịch thanh toán không còn tồn tại.');
-  const current = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
-  if (String(current[1] || '').trim() !== ownerId) {
-    throw new Error('Giao dịch không thuộc học viên này.');
-  }
-  sheet.getRange(row, 1).setValue(paidDate);
-  sheet.getRange(row, 7).setValue(paymentMethod);
-  sheet.getRange(row, 10).setValue(note);
-  sheet.getRange(row, 11).setValue(coveredMonths.join(','));
-  sheet.getRange(row, 12).setValue(true);
-  sheet.getRange(row, 1).setNumberFormat('dd/MM');
-  return {
-    status: 'success',
-    message: 'Đã cập nhật lịch sử thanh toán.',
-    coveredMonths
-  };
-}
-
-function trashPaymentReceiptFiles_(receiptUrl, thumbnailUrl) {
-  const warnings = [];
-  [receiptUrl, thumbnailUrl].filter(Boolean).forEach(url => {
-    try {
-      const file = getPaymentReceiptFile_(url);
-      file.setTrashed(true);
-    } catch (error) {
-      warnings.push(error.message || String(error));
-    }
-  });
-  return warnings;
-}
-
-function deletePayment_(rowNumber, studentId, actor) {
-  if (!trackerActorHasDirectorPermissions_(actor)) {
-    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
-  }
-  const row = Number(rowNumber);
-  if (!Number.isInteger(row) || row < 2) throw new Error('Dòng giao dịch thanh toán không hợp lệ.');
-  const sheet = requireSheet_(TAB.PAYMENTS);
-  if (row > sheet.getLastRow()) throw new Error('Giao dịch thanh toán không còn tồn tại.');
-  const values = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
-  if (String(values[1] || '').trim() !== String(studentId || '').trim()) {
-    throw new Error('Giao dịch không thuộc học viên này.');
-  }
-  const warnings = trashPaymentReceiptFiles_(values[7], values[12]);
-  sheet.deleteRow(row);
-  return {
-    status: 'success',
-    warning: warnings.length ? `Đã xóa giao dịch nhưng không đưa được ảnh vào thùng rác: ${warnings.join('; ')}` : ''
-  };
-}
-
-function deletePaymentDate_(studentId, paidAt, actor) {
-  if (!trackerActorHasDirectorPermissions_(actor)) {
-    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
-  }
-  const ownerId = String(studentId || '').trim();
-  const dateIso = paymentDateIso_(paidAt);
-  if (!ownerId || !dateIso) throw new Error('Học viên hoặc ngày thanh toán không hợp lệ.');
-  const sheet = requireSheet_(TAB.PAYMENTS);
-  const values = sheet.getDataRange().getValues();
-  const rows = [];
-  for (let index = 1; index < values.length; index++) {
-    if (String(values[index][1] || '').trim() === ownerId
-      && paymentDateIso_(values[index][0]) === dateIso) rows.push(index + 1);
-  }
-  if (!rows.length) throw new Error('Không có lịch sử thanh toán tại ngày này.');
-  const warnings = [];
-  rows.sort((a, b) => b - a).forEach(row => {
-    const rowValues = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
-    warnings.push(...trashPaymentReceiptFiles_(rowValues[7], rowValues[12]));
-    sheet.deleteRow(row);
-  });
-  return {
-    status: 'success',
-    deletedCount: rows.length,
-    warning: warnings.length ? `Đã xóa lịch sử nhưng không đưa được ảnh vào thùng rác: ${warnings.join('; ')}` : ''
   };
 }
 
@@ -5447,7 +5399,6 @@ function getPayments_(actor) {
     const student = studentsById.get(studentId);
     if (!student) return;
     payments.push({
-      rowNumber: index + 2,
       paidAt: paymentDateIso_(row[0]),
       studentId,
       studentName: String(row[2] || student.name),
@@ -5456,6 +5407,7 @@ function getPayments_(actor) {
       classType: String(row[5] || ''),
       paymentMethod: String(row[6] || ''),
       receiptUrl: String(row[7] || ''),
+      rowNumber: index + 2,
       recordedBy: String(row[8] || ''),
       note: String(row[9] || ''),
       coveredMonths: paymentCoveredMonths_(row[10], row[0]),

@@ -236,6 +236,18 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       height: 76px;
       padding: 3px;
     }
+    #screen-login .login-brand-logo {
+      width: 76px !important;
+      height: 76px !important;
+      max-width: 76px !important;
+      max-height: 76px !important;
+      object-fit: cover;
+    }
+    #screen-login .login-card {
+      width: 95%;
+      max-width: 28rem;
+      background: #fff;
+    }
     #screen-login h1 { letter-spacing: .11em; }
     #screen-login > div > div:last-child { padding: 26px; }
     #screen-login label { color: #536071; }
@@ -1212,6 +1224,12 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
         width: 64px;
         height: 64px;
       }
+      #screen-login .login-brand-logo {
+        width: 64px !important;
+        height: 64px !important;
+        max-width: 64px !important;
+        max-height: 64px !important;
+      }
       #screen-login > div > div:last-child { padding: 20px; }
       div[id^="modal-"] {
         align-items: center;
@@ -1302,6 +1320,12 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       #screen-login > div > div:first-child img {
         width: 48px;
         height: 48px;
+      }
+      #screen-login .login-brand-logo {
+        width: 48px !important;
+        height: 48px !important;
+        max-width: 48px !important;
+        max-height: 48px !important;
       }
       #screen-login > div > div:last-child { padding: 14px 20px; }
       #screen-login form { gap: 10px; }
@@ -4605,8 +4629,9 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
 
     .payment-history-scroll {
       width: 100%;
-      overflow-x: scroll;
-      overflow-y: hidden;
+      max-height: 72vh;
+      overflow-x: auto;
+      overflow-y: auto;
       overscroll-behavior-x: contain;
       scrollbar-gutter: stable;
       scrollbar-width: auto;
@@ -4945,28 +4970,7 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
     .payment-history-student-copy strong { overflow:hidden; color:#30221e; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
     .payment-history-student-copy span { color:#9a8e87; font-size:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
     .payment-history-date-wrap { vertical-align:middle; }
-    .payment-history-month-cell { padding:8px; border-right:1px solid #ece6e1; text-align:center; transition:.16s ease; }
-    .payment-history-month-cell:hover { background:#fdf8f2; }
-    .payment-history-month-inner { display:flex; min-height:42px; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px; }
-    .payment-empty-plus { display:inline-flex; width:26px; height:26px; align-items:center; justify-content:center; border-radius:8px; color:#c7bdb5; background:#faf8f6; font-size:15px; opacity:.45; transition:.16s ease; }
-    .payment-history-month-cell:hover .payment-empty-plus { color:#9a5c1c; background:#fff4df; opacity:1; }
-    .payment-history-date-button { border-color:#d7eadf !important; color:#087a58 !important; background:#f1faf6 !important; }
-    .payment-history-date-button:hover { border-color:#9bd2bd !important; background:#e4f6ed !important; }
-    .payment-history-date-wrap [data-payment-delete] { opacity:.55; transition:.15s ease; }
-    .payment-history-date-wrap:hover [data-payment-delete] { opacity:1; }
-    .payment-history-mobile-student-head { display:flex; align-items:center; gap:10px; }
-    .payment-history-mobile-student-head h4 { margin:0; color:#30221e; font-size:13px; font-weight:850; }
-    .payment-history-mobile-student-head span { color:#9a8e87; font-size:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
-    @media (max-width: 1100px) { .payment-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .payment-export-button { width:100%; } }
-    @media (max-width: 767px) {
-      .payment-hero { align-items:flex-start; flex-direction:column; padding:18px; }
-      .payment-hero-actions { width:100%; justify-content:flex-start; }
-      .payment-filter-grid { grid-template-columns:1fr; }
-      .payment-filter-field--student { grid-column:auto; }
-    }
-    .payment-history-menu-button {
-      left: 4px !important;
-      right: auto !important;
+    .payment-history-date-wrap [data-payment-delete] {
       width: 24px !important;
       height: 24px !important;
       min-width: 24px !important;
@@ -4977,8 +4981,21 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       line-height: 1 !important;
       box-shadow: none !important;
     }
+    .payment-history-menu-button {
+      left: 4px !important;
+      right: auto !important;
+      width: 32px !important;
+      height: 40px !important;
+      min-width: 32px !important;
+      min-height: 40px !important;
+      padding: 0 !important;
+      border: 1px solid #d8dee8 !important;
+      border-radius: 8px !important;
+      line-height: 1 !important;
+      box-shadow: none !important;
+    }
     .payment-history-date-button {
-      padding-left: 1.75rem !important;
+      padding-left: .625rem !important;
     }
     .payment-history-menu-button:hover {
       filter: none !important;
@@ -5026,6 +5043,29 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       color: #991b1b !important;
       background: #fef2f2 !important;
     }
+    .payment-history-date-wrap [data-payment-delete]:hover {
+      filter: none !important;
+      box-shadow: none !important;
+    }
+    .payment-history-month-cell { padding:8px; border-right:1px solid #ece6e1; text-align:center; transition:.16s ease; }
+    .payment-history-month-cell:hover { background:#fdf8f2; }
+    .payment-history-month-inner { display:flex; min-height:42px; flex-wrap:wrap; align-items:center; justify-content:center; gap:5px; }
+    .payment-empty-plus { display:inline-flex; width:26px; height:26px; align-items:center; justify-content:center; border-radius:8px; color:#c7bdb5; background:#faf8f6; font-size:15px; opacity:.45; transition:.16s ease; }
+    .payment-history-month-cell:hover .payment-empty-plus { color:#9a5c1c; background:#fff4df; opacity:1; }
+    .payment-history-date-button { border-color:#d7eadf !important; color:#087a58 !important; background:#f1faf6 !important; }
+    .payment-history-date-button:hover { border-color:#9bd2bd !important; background:#e4f6ed !important; }
+    .payment-history-date-wrap [data-payment-delete] { opacity:.55; transition:.15s ease; }
+    .payment-history-date-wrap:hover [data-payment-delete] { opacity:1; }
+    .payment-history-mobile-student-head { display:flex; align-items:center; gap:10px; }
+    .payment-history-mobile-student-head h4 { margin:0; color:#30221e; font-size:13px; font-weight:850; }
+    .payment-history-mobile-student-head span { color:#9a8e87; font-size:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    @media (max-width: 1100px) { .payment-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .payment-export-button { width:100%; } }
+    @media (max-width: 767px) {
+      .payment-hero { align-items:flex-start; flex-direction:column; padding:18px; }
+      .payment-hero-actions { width:100%; justify-content:flex-start; }
+      .payment-filter-grid { grid-template-columns:1fr; }
+      .payment-filter-field--student { grid-column:auto; }
+    }
     .payment-history-scroll::-webkit-scrollbar {
       display: block;
       height: 14px;
@@ -5041,7 +5081,132 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       background: #64748b;
     }
     .payment-history-scroll::-webkit-scrollbar-thumb:hover { background: #047857; }
-    .payment-history-desktop table { table-layout: fixed; }
+    .payment-history-desktop table {
+      table-layout: fixed;
+      border-spacing: 0;
+      background: #fff;
+    }
+    .payment-history-desktop table thead {
+      position: relative;
+      z-index: 30;
+    }
+    .payment-history-desktop table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 31;
+      background: linear-gradient(180deg, #f8f6f3, #f1ede8);
+      box-shadow: 0 1px 0 #ddd5cd, 0 3px 8px rgba(68, 45, 35, .045);
+    }
+    .payment-history-desktop table thead .payment-history-student-heading {
+      left: 0;
+      z-index: 33;
+      background: linear-gradient(135deg, #f5eee8, #eee5dc);
+      box-shadow: 1px 0 0 #ddd5cd, 0 3px 8px rgba(68, 45, 35, .045);
+    }
+    .payment-history-desktop table tbody tr:nth-child(even) {
+      background: #fbfaf9;
+    }
+    .payment-history-desktop table tbody tr:nth-child(even) .payment-history-student-cell {
+      background: #f7f4f1;
+    }
+    .payment-history-desktop table tbody tr:nth-child(even) .payment-history-month-cell {
+      background: #fbfaf9;
+    }
+    .payment-history-desktop table tbody tr:hover,
+    .payment-history-desktop table tbody tr:hover .payment-history-month-cell {
+      background: #fff8ed;
+    }
+    .payment-history-desktop table tbody tr:hover .payment-history-student-cell {
+      background: #f9efe5;
+    }
+    .payment-history-desktop table tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    .payment-history-desktop .payment-history-month-heading {
+      border-right-color: #ded6ce;
+      color: #65584f;
+      font-size: 13px;
+      letter-spacing: .02em;
+    }
+    .payment-history-desktop .payment-history-month-heading span {
+      color: #a06c39;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: .12em;
+    }
+    .payment-history-desktop .payment-history-student-heading {
+      color: #7a6255;
+      font-size: 10px;
+      letter-spacing: .12em;
+    }
+    .payment-history-desktop .payment-history-month-cell {
+      border-right-color: #e5ded8;
+      border-bottom: 1px solid #e9e3de;
+      background: #fff;
+    }
+    .payment-history-desktop .payment-history-month-cell.is-paid {
+      background: #f2faf6;
+    }
+    .payment-history-desktop .payment-history-month-cell.is-paid:hover {
+      background: #e7f6ee;
+    }
+    .payment-history-desktop .payment-history-student-cell {
+      border-right: 1px solid #d9cec6;
+      border-bottom: 1px solid #e9e3de;
+      background: #fff;
+      box-shadow: 4px 0 10px rgba(68, 45, 35, .035);
+    }
+    .payment-history-desktop .payment-history-student-avatar {
+      width: 36px;
+      height: 36px;
+      flex-basis: 36px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #74131c, #b66a36);
+    }
+    .payment-history-desktop .payment-history-student-copy strong {
+      font-size: 12px;
+      font-weight: 850;
+    }
+    .payment-history-desktop .payment-history-student-copy span {
+      color: #8d8179;
+      font-size: 9px;
+      font-weight: 700;
+    }
+    .payment-history-desktop .payment-history-date-button {
+      min-height: 34px !important;
+      height: 34px;
+      border: 1px solid #85c9ad !important;
+      border-radius: 9px !important;
+      color: #066749 !important;
+      background: linear-gradient(180deg, #f6fffa, #e8f7ef) !important;
+      box-shadow: 0 2px 5px rgba(5, 110, 75, .08);
+      font-size: 10px;
+    }
+    .payment-history-desktop .payment-history-date-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 94px;
+      height: 34px;
+    }
+    .payment-history-desktop .payment-history-date-wrap [data-payment-delete] {
+      right: 4px;
+    }
+    .payment-history-desktop .payment-history-date-button:hover {
+      border-color: #3aaa80 !important;
+      background: #dcf5e8 !important;
+      box-shadow: 0 4px 9px rgba(5, 110, 75, .12);
+    }
+    .payment-history-desktop .payment-empty-plus {
+      width: 24px;
+      height: 24px;
+      border: 1px dashed #ddd5cd;
+      border-radius: 7px;
+      color: #b9aea7;
+      background: #fdfcfb;
+      opacity: .7;
+    }
     .payment-history-mobile {
       display: grid;
       gap: 12px;
@@ -5103,6 +5268,14 @@ body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Robo
       padding: 5px 3px;
       border-radius: 8px;
       font-size: 12px;
+    }
+    .payment-history-mobile-month-dates .payment-history-date-wrap {
+      width: 100%;
+      gap: 4px;
+    }
+    .payment-history-mobile-month-dates .payment-history-date-button {
+      flex: 1;
+      min-width: 0;
     }
     @media (min-width: 768px) {
       .payment-history-mobile { display: none; }

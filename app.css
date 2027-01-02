@@ -4981,18 +4981,18 @@
     .payment-history-menu-button {
       left: 4px !important;
       right: auto !important;
-      width: 24px !important;
-      height: 24px !important;
-      min-width: 24px !important;
-      min-height: 24px !important;
+      width: 32px !important;
+      height: 40px !important;
+      min-width: 32px !important;
+      min-height: 40px !important;
       padding: 0 !important;
-      border: 0 !important;
-      border-radius: 999px !important;
+      border: 1px solid #d8dee8 !important;
+      border-radius: 8px !important;
       line-height: 1 !important;
       box-shadow: none !important;
     }
     .payment-history-date-button {
-      padding-left: 1.75rem !important;
+      padding-left: .625rem !important;
     }
     .payment-history-menu-button:hover {
       filter: none !important;
@@ -5183,7 +5183,8 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 74px;
+      gap: 4px;
+      min-width: 94px;
       height: 34px;
     }
     .payment-history-desktop .payment-history-date-wrap [data-payment-delete] {
@@ -5264,6 +5265,14 @@
       padding: 5px 3px;
       border-radius: 8px;
       font-size: 12px;
+    }
+    .payment-history-mobile-month-dates .payment-history-date-wrap {
+      width: 100%;
+      gap: 4px;
+    }
+    .payment-history-mobile-month-dates .payment-history-date-button {
+      flex: 1;
+      min-width: 0;
     }
     @media (min-width: 768px) {
       .payment-history-mobile { display: none; }

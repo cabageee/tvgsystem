@@ -2858,9 +2858,9 @@
       const renderYearCard = (year, animationDirection = 0) => {
         const paymentDateButtons = (student, monthPayments, mobile = false) => monthPayments.map(payment => {
           const paymentIndex = paymentHistoryData.indexOf(payment);
-          return `<div class="payment-history-date-wrap relative inline-flex ${mobile ? 'w-full' : ''}">
-            <button type="button" data-payment-detail="${paymentIndex}" data-payment-edit="${paymentIndex}" aria-label="Chỉnh sửa thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa thanh toán ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'w-full' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 pl-7 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>
-            <button type="button" data-payment-menu="${paymentIndex}" aria-label="Mở thao tác giao dịch thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Thao tác giao dịch" class="payment-history-menu-button absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full p-0 text-base font-black leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-700">⋮</button>
+          return `<div class="payment-history-date-wrap inline-flex ${mobile ? 'w-full' : ''}">
+            <button type="button" data-payment-detail="${paymentIndex}" aria-label="Xem chi tiết thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Xem chi tiết thanh toán" class="payment-history-date-button inline-flex min-h-10 ${mobile ? 'flex-1' : 'min-w-[58px]'} items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-mono font-extrabold text-emerald-800 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:bg-emerald-100 hover:shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700">${escapeHtml(paymentDisplayDate(payment.paidAt))}</button>
+            <button type="button" data-payment-menu="${paymentIndex}" aria-label="Mở thao tác chỉnh sửa giao dịch thanh toán ${escapeHtml(student.name || '')} ngày ${escapeHtml(paymentDisplayDate(payment.paidAt))}" title="Chỉnh sửa giao dịch" class="payment-history-menu-button inline-flex h-10 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-base font-black leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-700">⋮</button>
           </div>`;
         }).join(' ');
         const renderDesktopRow = student => {
@@ -2954,6 +2954,12 @@
         element.addEventListener('click', event => {
           if (element.tagName === 'BUTTON') event.stopPropagation();
           showLegacyPaymentEdit(Number(element.dataset.paymentEdit));
+        });
+      });
+      body.querySelectorAll('[data-payment-detail]').forEach(button => {
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          openPaymentHistoryDetails(Number(button.dataset.paymentDetail));
         });
       });
       body.querySelectorAll('[data-payment-delete]').forEach(button => {

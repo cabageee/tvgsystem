@@ -198,13 +198,13 @@ function convertPage(page) {
   if (page.sharedApp) {
     html = replaceRequired(
       html,
-      /<link rel="stylesheet" href="tailwind\.css">\s*<link rel="stylesheet" href="app\.css">/i,
+      /<link rel="stylesheet" href="tailwind\.css(?:\?[^"]*)?">\s*<link rel="stylesheet" href="app\.css(?:\?[^"]*)?">/i,
       "<?!= include('SharedStyles'); ?>",
       `${page.source} styles`
     );
     html = replaceRequired(
       html,
-      /<script src="app\.js"><\/script>/i,
+      /<script src="app\.js(?:\?[^"]*)?"><\/script>/i,
       "<script>window.GOOGLE_APPS_SCRIPT_URL = <?!= JSON.stringify(appsScriptUrl || '') ?>;</script>\n<?!= include('SharedScript'); ?>",
       `${page.source} application script`
     );
