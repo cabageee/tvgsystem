@@ -5224,7 +5224,6 @@ function addLegacyPayment_(studentId, details, actor) {
     note,
     coveredMonths.join(','),
     true,
-    '',
     ''
   ]]);
   paymentSheet.getRange(row, 1).setNumberFormat('dd/MM');

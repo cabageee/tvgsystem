@@ -4202,22 +4202,7 @@ X.B(E,Y);return E}return J}())
                 <p>Sau khi xóa, bạn phải sửa điểm danh hoặc buổi học thủ công nếu cần hoàn tác.</p>
               </div>
             </div>
-            <div class="delete-payment-options">
-              <div class="delete-payment-option">
-                <div>
-                  <strong>Chỉ xóa khỏi lịch sử</strong>
-                  <p>Giữ nguyên điểm danh và buổi học hiện tại.</p>
-                </div>
-                <button id="delete-payment-history-only" type="button" class="delete-payment-option-button delete-payment-option-button--neutral">Chỉ xóa giao dịch khỏi lịch sử</button>
-              </div>
-              <div class="delete-payment-option delete-payment-option--danger">
-                <div>
-                  <strong>Xóa và tự hoàn tác thủ công</strong>
-                  <p>Xóa giao dịch rồi bạn tự sửa điểm danh/buổi học sau.</p>
-                </div>
-                <button id="delete-payment-manual-revert" type="button" class="delete-payment-option-button delete-payment-option-button--danger">Xóa rồi tôi tự hoàn tác điểm danh/buổi học</button>
-              </div>
-            </div>
+            <button id="delete-payment-confirm" type="button" class="delete-payment-option-button delete-payment-option-button--danger hidden">Xóa giao dịch</button>
             <button id="delete-payment-date-all" type="button" class="delete-payment-option-button delete-payment-option-button--danger hidden">Xóa toàn bộ lịch sử ngày này</button>
             <button type="button" onclick="closeModal('modal-delete-payment')" class="delete-payment-cancel">Hủy, giữ giao dịch</button>
           </div>
@@ -4237,13 +4222,14 @@ X.B(E,Y);return E}return J}())
       document.getElementById('delete-payment-title').textContent = 'Xóa giao dịch thanh toán';
       document.getElementById('delete-payment-info-text').textContent =
         'Giao dịch sẽ bị xóa khỏi lịch sử thanh toán. Ảnh biên nhận hoặc ảnh xem trước, nếu có, sẽ được đưa vào thùng rác.';
+      const confirmButton = document.getElementById('delete-payment-confirm');
+      confirmButton.classList.remove('hidden');
+      confirmButton.disabled = false;
+      confirmButton.textContent = 'Xóa giao dịch';
       document.getElementById('delete-payment-date-all').classList.add('hidden');
-      document.querySelectorAll('#modal-delete-payment .delete-payment-option').forEach(option => option.classList.remove('hidden'));
       document.getElementById('delete-payment-summary').textContent =
         `${payment.studentName || payment.studentId || 'Học viên'} · ${paymentDisplayDate(payment.paidAt)}`;
-      const runDelete = manualRevert => deletePaymentRecord(payment, manualRevert);
-      document.getElementById('delete-payment-history-only').onclick = () => void runDelete(false);
-      document.getElementById('delete-payment-manual-revert').onclick = () => void runDelete(true);
+      confirmButton.onclick = () => void deletePaymentRecord(payment);
       modal.classList.remove('hidden');
     }
 
@@ -4258,9 +4244,9 @@ X.B(E,Y);return E}return J}())
       document.getElementById('delete-payment-title').textContent = 'Xóa lịch sử thanh toán ngày này';
       document.getElementById('delete-payment-info-text').textContent =
         'Tất cả giao dịch của học viên này tại ngày đang chọn sẽ bị xóa khỏi lịch sử thanh toán.';
+      document.getElementById('delete-payment-confirm').classList.add('hidden');
       document.getElementById('delete-payment-summary').textContent =
         `${payment.studentName || payment.studentId || 'Học viên'} · ${paymentDisplayDate(payment.paidAt)}`;
-      document.querySelectorAll('#modal-delete-payment .delete-payment-option').forEach(option => option.classList.add('hidden'));
       const dateButton = document.getElementById('delete-payment-date-all');
       dateButton.classList.remove('hidden');
       dateButton.onclick = () => void deletePaymentDateRecord(payment);
@@ -4290,13 +4276,10 @@ X.B(E,Y);return E}return J}())
       }
     }
 
-    async function deletePaymentRecord(payment, manualRevert) {
-      const historyButton = document.getElementById('delete-payment-history-only');
-      const manualButton = document.getElementById('delete-payment-manual-revert');
-      historyButton.disabled = true;
-      manualButton.disabled = true;
-      historyButton.textContent = 'Đang xóa...';
-      manualButton.textContent = 'Đang xóa...';
+    async function deletePaymentRecord(payment) {
+      const button = document.getElementById('delete-payment-confirm');
+      button.disabled = true;
+      button.textContent = 'Đang xóa...';
       try {
         const result = await apiCall('deletePayment', {
           rowNumber: payment.rowNumber,
@@ -4305,18 +4288,11 @@ X.B(E,Y);return E}return J}())
         if (result?.status !== 'success') throw new Error(result?.message || 'Không xóa được giao dịch.');
         closeModal('modal-delete-payment');
         await loadPaymentHistory();
-        showToast(
-          manualRevert
-            ? 'Đã xóa giao dịch. Hãy tự hoàn tác điểm danh/buổi học thủ công.'
-            : (result.warning || 'Đã xóa giao dịch khỏi lịch sử.'),
-          manualRevert ? 'success' : (result.warning ? 'error' : 'success')
-        );
+        showToast(result.warning || 'Đã xóa giao dịch khỏi lịch sử.', result.warning ? 'error' : 'success');
       } catch (error) {
         showToast(`Không xóa được giao dịch: ${error.message}`, 'error');
-        historyButton.disabled = false;
-        manualButton.disabled = false;
-        historyButton.textContent = 'Chỉ xóa giao dịch khỏi lịch sử';
-        manualButton.textContent = 'Xóa rồi tôi tự hoàn tác điểm danh/buổi học';
+        button.disabled = false;
+        button.textContent = 'Xóa giao dịch';
       }
     }
 
