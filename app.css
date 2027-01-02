@@ -4636,11 +4636,14 @@
       -webkit-overflow-scrolling: touch;
     }
     .delete-payment-modal-overlay {
+      z-index: 75 !important;
       background: rgba(15, 23, 42, .76);
       backdrop-filter: blur(7px);
       -webkit-backdrop-filter: blur(7px);
     }
     .delete-payment-modal {
+      position: relative;
+      z-index: 76;
       width: min(100%, 520px);
       max-height: calc(100vh - 24px);
       overflow: hidden;
