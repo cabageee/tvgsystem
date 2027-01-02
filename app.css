@@ -4843,6 +4843,10 @@
       color: #fff !important;
       background: #b91c1c !important;
     }
+    #delete-payment-confirm,
+    #delete-payment-date-all {
+      width: 100%;
+    }
     .delete-payment-cancel {
       width: 100%;
       min-height: 38px !important;
