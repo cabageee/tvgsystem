@@ -2624,6 +2624,7 @@
             <p class="text-[11px] leading-relaxed text-slate-500">Các tháng không được chọn sẽ để trống. Bản ghi nhập cũ không có ảnh biên nhận.</p>
             <p id="legacy-payment-error" class="hidden rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert"></p>
             <div class="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">
+              <button id="legacy-payment-delete" type="button" class="hidden rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold text-red-700 hover:bg-red-100">Xóa thanh toán này</button>
               <button type="button" onclick="closeModal('modal-legacy-payment')" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50">Hủy</button>
               <button id="legacy-payment-submit" type="button" onclick="saveLegacyPayment()" class="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-800">Lưu lịch sử</button>
             </div>
@@ -2728,6 +2729,7 @@
       error.classList.add('hidden');
       document.getElementById('legacy-payment-submit').disabled = false;
       document.getElementById('legacy-payment-submit').textContent = 'Lưu lịch sử';
+      document.getElementById('legacy-payment-delete').classList.add('hidden');
       document.getElementById('legacy-payment-title').textContent = 'Nhập lịch sử thanh toán cũ';
       legacyPaymentEditRowNumber = 0;
       periodStart.dispatchEvent(new Event('change'));
@@ -2770,6 +2772,12 @@
       document.getElementById('legacy-payment-title').textContent = 'Chỉnh sửa thanh toán';
       document.getElementById('legacy-payment-submit').disabled = false;
       document.getElementById('legacy-payment-submit').textContent = 'Lưu thay đổi';
+      const deleteButton = document.getElementById('legacy-payment-delete');
+      deleteButton.classList.remove('hidden');
+      deleteButton.onclick = () => {
+        closeModal('modal-legacy-payment');
+        showDeletePaymentConfirmation(index);
+      };
       legacyPaymentEditRowNumber = Number(payment.rowNumber || 0);
       periodStart.dispatchEvent(new Event('change'));
       modal.classList.remove('hidden');
