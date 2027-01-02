@@ -868,7 +868,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'trackerRequestCompletion', 'trackerCompletePersonalTask', 'trackerReviewTask', 'trackerDeleteTask',
   'trackerClearArchivedMonth',
   'trackerSaveNote', 'trackerReportProgress', 'trackerSubmitSchedule',
-  'trackerReviewSchedule', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel',
+  'trackerReviewSchedule',   'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'deletePayment', 'deletePaymentDate', 'addLevel',
   'deleteLevel', 'changePassword', 'addStudent', 'updateAttendance',
   'updateAssistants', 'update_assistants', 'updateLevel', 'update_level',
   'updateStudentInfo', 'moveToInactive', 'restoreStudent', 'saveMasterData',
@@ -877,7 +877,7 @@ const API_WRITE_ACTIONS_ = new Set([
   'getSchedule', 'createMakeupSchedule', 'skipScheduleOccurrence', 'updateScheduleSeries'
 ]);
 const MASTER_DATA_MUTATION_ACTIONS_ = new Set([
-  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'addLevel', 'deleteLevel',
+  'trackerSetManager', 'updateFeeStatus', 'processPayment', 'addLegacyPayment', 'deletePayment', 'deletePaymentDate', 'addLevel', 'deleteLevel',
   'addStudent', 'updateAttendance', 'updateAssistants', 'update_assistants',
   'updateScheduleAttendance',
   'updateLevel', 'update_level', 'updateStudentInfo', 'moveToInactive',
@@ -1377,6 +1377,10 @@ function authorizeLegacyApiAction_(actor, action, payload) {
     if (trackerActorHasDirectorPermissions_(actor)) return;
     throw new Error('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.');
   }
+  if (action === 'deletePayment' || action === 'deletePaymentDate') {
+    if (trackerActorHasDirectorPermissions_(actor)) return;
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
+  }
 
   if (action === 'updateStudentInfo' && actor.role === 'teacher') {
     const student = payload.student || {};
@@ -1509,6 +1513,12 @@ function dispatchApiAction_(payload, actor) {
 
     case 'addLegacyPayment':
       return addLegacyPayment_(payload.studentId, payload.payment, actor || trackerActor_(payload.token));
+
+    case 'deletePayment':
+      return deletePayment_(payload.rowNumber, payload.studentId, actor || trackerActor_(payload.token));
+
+    case 'deletePaymentDate':
+      return deletePaymentDate_(payload.studentId, payload.paidAt, actor || trackerActor_(payload.token));
 
     case 'getNextStudentId':
       return {
@@ -5164,6 +5174,7 @@ function addLegacyPayment_(studentId, details, actor) {
   if (!trackerActorHasDirectorPermissions_(actor)) {
     throw new Error('Chỉ Giám đốc hoặc Quản lý được nhập lịch sử thanh toán cũ.');
   }
+
   const ownerId = String(studentId || '').trim();
   if (!ownerId || !details || typeof details !== 'object') {
     throw new Error('Thiếu thông tin học viên hoặc lịch sử thanh toán.');
@@ -5224,6 +5235,67 @@ function addLegacyPayment_(studentId, details, actor) {
   };
 }
 
+function trashPaymentReceiptFiles_(receiptUrl, thumbnailUrl) {
+  const warnings = [];
+  [receiptUrl, thumbnailUrl].filter(Boolean).forEach(url => {
+    try {
+      const file = getPaymentReceiptFile_(url);
+      file.setTrashed(true);
+    } catch (error) {
+      warnings.push(error.message || String(error));
+    }
+  });
+  return warnings;
+}
+
+function deletePayment_(rowNumber, studentId, actor) {
+  if (!trackerActorHasDirectorPermissions_(actor)) {
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
+  }
+  const row = Number(rowNumber);
+  if (!Number.isInteger(row) || row < 2) throw new Error('Dòng giao dịch thanh toán không hợp lệ.');
+  const sheet = requireSheet_(TAB.PAYMENTS);
+  if (row > sheet.getLastRow()) throw new Error('Giao dịch thanh toán không còn tồn tại.');
+  const values = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
+  if (String(values[1] || '').trim() !== String(studentId || '').trim()) {
+    throw new Error('Giao dịch không thuộc học viên này.');
+  }
+  const warnings = trashPaymentReceiptFiles_(values[7], values[12]);
+  sheet.deleteRow(row);
+  return {
+    status: 'success',
+    warning: warnings.length ? `Đã xóa giao dịch nhưng không đưa được ảnh vào thùng rác: ${warnings.join('; ')}` : ''
+  };
+}
+
+function deletePaymentDate_(studentId, paidAt, actor) {
+  if (!trackerActorHasDirectorPermissions_(actor)) {
+    throw new Error('Chỉ Giám đốc hoặc Quản lý được xóa lịch sử thanh toán.');
+  }
+  const ownerId = String(studentId || '').trim();
+  const dateIso = paymentDateIso_(paidAt);
+  if (!ownerId || !dateIso) throw new Error('Học viên hoặc ngày thanh toán không hợp lệ.');
+  const sheet = requireSheet_(TAB.PAYMENTS);
+  const values = sheet.getDataRange().getValues();
+  const rows = [];
+  for (let index = 1; index < values.length; index++) {
+    if (String(values[index][1] || '').trim() === ownerId
+      && paymentDateIso_(values[index][0]) === dateIso) rows.push(index + 1);
+  }
+  if (!rows.length) throw new Error('Không có lịch sử thanh toán tại ngày này.');
+  const warnings = [];
+  rows.sort((a, b) => b - a).forEach(row => {
+    const rowValues = sheet.getRange(row, 1, 1, PAYMENT_HEADERS_.length).getValues()[0];
+    warnings.push(...trashPaymentReceiptFiles_(rowValues[7], rowValues[12]));
+    sheet.deleteRow(row);
+  });
+  return {
+    status: 'success',
+    deletedCount: rows.length,
+    warning: warnings.length ? `Đã xóa lịch sử nhưng không đưa được ảnh vào thùng rác: ${warnings.join('; ')}` : ''
+  };
+}
+
 function getPaymentStudents_(actor, includeInactive = false) {
   const studentsById = new Map();
   const sources = [{ name: TAB.STUDENTS, classTypeColumn: 14, active: true }];
@@ -5268,11 +5340,12 @@ function getPayments_(actor) {
     : sheet.getRange(2, 1, sheet.getLastRow() - 1, PAYMENT_HEADERS_.length).getValues();
   const payments = [];
 
-  values.forEach(row => {
+  values.forEach((row, index) => {
     const studentId = String(row[1] || '').trim();
     const student = studentsById.get(studentId);
     if (!student) return;
     payments.push({
+      rowNumber: index + 2,
       paidAt: paymentDateIso_(row[0]),
       studentId,
       studentName: String(row[2] || student.name),
